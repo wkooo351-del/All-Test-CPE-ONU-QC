@@ -917,9 +917,46 @@
             return String(Math.round(val));
         }
 
+        // Load the annual regional JD sheet AND the current month's sheet.
+        // Some teams enter December records in a separate Dec'26 tab while the
+        // annual YGN-2026 / MDY-2026 tab is not updated immediately. Merge both
+        // sources and remove exact duplicate task rows so the breakdown is complete
+        // without double-counting records already copied into the annual tab.
+        async function fetchJdKpiSourceRows(sheetId, annualSheetNames, legacySheetNames) {
+            const annualRows = await fetchMonthSheet(sheetId, annualSheetNames);
+            const decemberRows = await fetchMonthSheet(sheetId, ["Dec'26", "Dec 26", "December 26", "December", "Dec"]);
+            let rows = [...(annualRows || []), ...(decemberRows || [])];
+
+            // Preserve compatibility with older workbooks that use one monthly/default tab.
+            if (rows.length === 0) {
+                rows = await fetchFlexibleSheet(sheetId, legacySheetNames || annualSheetNames);
+            }
+
+            const seen = new Set();
+            return rows.filter(row => {
+                const date = parseLocalDate(getVal(row, ['Date'], 0));
+                const name = String(getVal(row, ['Name', 'Employee', 'Staff Name'], 1) || '').trim().toLowerCase();
+                const jd = normalizeJdKey(getVal(row, ['Daily JD', 'Daily (JD)', 'JD', 'Daily'], 4));
+                const qty = String(getVal(row, ['QTY', 'Qty', 'Quantity', 'KPI', 'Total'], 3) || '').trim();
+                const mac = String(getVal(row, ['MAC', 'Mac Address'], 5) || '').trim().toLowerCase();
+                const key = [date, name, jd, qty, mac].join('|');
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+            });
+        }
+
         async function loadAndRender1hcDailyJdKpi() {
-            let ygnRows = await fetchFlexibleSheet(STAFF_SHEET_ID, ["YGN-2026", "YGN 2026", "Dec 26", "Dec'26", "December 26", "Nov 26", "Oct 26"]);
-            let mdyRows = await fetchFlexibleSheet(MDY_SHEET_ID, ["MDY-2026", "MDY 2026", "Dec 26", "Dec'26", "December 26", "Nov 26", "Oct 26", "Sep 26", "Aug 26", "July 26"]);
+            let ygnRows = await fetchJdKpiSourceRows(
+                STAFF_SHEET_ID,
+                ["YGN-2026", "YGN 2026"],
+                ["YGN-2026", "YGN 2026", "Dec 26", "Dec'26", "December 26", "Nov 26", "Oct 26"]
+            );
+            let mdyRows = await fetchJdKpiSourceRows(
+                MDY_SHEET_ID,
+                ["MDY-2026", "MDY 2026"],
+                ["MDY-2026", "MDY 2026", "Dec 26", "Dec'26", "December 26", "Nov 26", "Oct 26", "Sep 26", "Aug 26", "July 26"]
+            );
 
             jdKpiRawRowsBySource["YGN-2026"] = ygnRows || [];
             jdKpiRawRowsBySource["MDY-2026"] = mdyRows || [];
