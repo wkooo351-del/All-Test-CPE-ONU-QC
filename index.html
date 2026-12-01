@@ -133,9 +133,14 @@
                         <div class="h-5 w-px bg-slate-200 mx-1"></div>
                         <button type="button" id="reg-mode-daily" onclick="switchRegionalMode('daily')" class="px-3 py-1.5 rounded-xl text-xs font-black transition bg-indigo-600 text-white shadow cursor-pointer">Daily</button>
                         <button type="button" id="reg-mode-monthly" onclick="switchRegionalMode('monthly')" class="px-3 py-1.5 rounded-xl text-xs font-black transition bg-white text-slate-800 hover:bg-slate-100 border border-slate-300 cursor-pointer">Monthly</button>
-                        <select id="reg-month-select" onchange="switchRegionalMonth(this.value)" class="px-3 py-1.5 text-xs font-extrabold rounded-xl bg-slate-50 text-slate-900 border border-slate-300 cursor-pointer">
-                            <option value="ALL">All Months</option>
-                        </select>
+                        <div class="relative" id="regional-month-picker-wrapper">
+                            <button type="button" id="reg-month-btn" onclick="toggleMonthDropdown('regional', event)" class="px-3 py-1.5 text-xs font-extrabold rounded-xl bg-slate-50 text-slate-900 border border-slate-300 hover:bg-slate-100 cursor-pointer">All Months ▼</button>
+                            <div id="regional-month-dropdown" class="hidden absolute left-0 top-full mt-1.5 w-48 bg-white rounded-xl shadow-xl border border-slate-200 z-50 p-2 space-y-1.5">
+                                <div class="flex justify-between items-center px-2 py-1 border-b border-slate-100 text-[11px] font-black"><button type="button" onclick="selectAllMonths('regional', true)" class="text-blue-600 hover:underline">Select All</button><button type="button" onclick="selectAllMonths('regional', false)" class="text-rose-600 hover:underline">Clear</button></div>
+                                <div id="regional-month-options" class="max-h-48 overflow-y-auto space-y-0.5 px-1"></div>
+                                <div class="flex justify-end pt-1.5 border-t border-slate-100"><button type="button" onclick="confirmMonthFilter('regional')" class="px-3 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-black">OK</button></div>
+                            </div>
+                        </div>
                     </div>
                     <div class="relative flex items-center gap-1.5" id="regional-date-picker-wrapper">
                         <button type="button" onclick="toggleDateDropdown('regional-date-dropdown', event)" id="regional-date-btn" class="px-3 py-1.5 text-xs font-extrabold rounded-xl bg-slate-50 text-slate-900 border border-slate-300 hover:bg-slate-100 cursor-pointer flex items-center gap-1.5">
@@ -272,9 +277,14 @@
                     <div class="flex flex-wrap items-center gap-2">
                         <button type="button" id="qc-mode-daily" onclick="switchQcTestMode('daily')" class="px-3 py-1.5 rounded-xl text-xs font-black transition bg-indigo-600 text-white shadow cursor-pointer">Daily</button>
                         <button type="button" id="qc-mode-monthly" onclick="switchQcTestMode('monthly')" class="px-3 py-1.5 rounded-xl text-xs font-black transition bg-white text-slate-800 hover:bg-slate-100 border border-slate-300 cursor-pointer">Monthly</button>
-                        <select id="qc-month-select" onchange="switchQcTestMonth(this.value)" class="px-3 py-1.5 text-xs font-extrabold rounded-xl bg-slate-50 text-slate-900 border border-slate-300 cursor-pointer">
-                            <option value="ALL">All Months</option>
-                        </select>
+                        <div class="relative" id="qc-month-picker-wrapper">
+                            <button type="button" id="qc-month-btn" onclick="toggleMonthDropdown('qc', event)" class="px-3 py-1.5 text-xs font-extrabold rounded-xl bg-slate-50 text-slate-900 border border-slate-300 hover:bg-slate-100 cursor-pointer">All Months ▼</button>
+                            <div id="qc-month-dropdown" class="hidden absolute left-0 top-full mt-1.5 w-48 bg-white rounded-xl shadow-xl border border-slate-200 z-50 p-2 space-y-1.5">
+                                <div class="flex justify-between items-center px-2 py-1 border-b border-slate-100 text-[11px] font-black"><button type="button" onclick="selectAllMonths('qc', true)" class="text-blue-600 hover:underline">Select All</button><button type="button" onclick="selectAllMonths('qc', false)" class="text-rose-600 hover:underline">Clear</button></div>
+                                <div id="qc-month-options" class="max-h-48 overflow-y-auto space-y-0.5 px-1"></div>
+                                <div class="flex justify-end pt-1.5 border-t border-slate-100"><button type="button" onclick="confirmMonthFilter('qc')" class="px-3 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-black">OK</button></div>
+                            </div>
+                        </div>
                     </div>
                     <div class="relative flex items-center gap-1.5" id="qc-date-picker-wrapper">
                         <button type="button" onclick="toggleDateDropdown('qc-date-dropdown', event)" id="qc-date-btn" class="px-3 py-1.5 text-xs font-extrabold rounded-xl bg-slate-50 text-slate-900 border border-slate-300 hover:bg-slate-100 cursor-pointer flex items-center gap-1.5">
@@ -503,6 +513,9 @@
         let activeRegionalTab = 'ENUO';
         let activeRegionalMode = 'daily';
         let activeRegionalMonth = 'ALL';
+        let selectedRegionalMonths = [];
+        let availableRegionalMonths = [];
+        let pendingRegionalMonths = null;
         let selectedRegionalDates = [];
         let availableRegionalDates = [];
         let regionalRawRowsCache = { ENUO: null, HGAO: null, MYFO: null };
@@ -512,6 +525,9 @@
         let activeQcTestRegion = 'ALL';
         let activeQcTestMode = 'daily';
         let activeQcTestMonth = 'ALL';
+        let selectedQcMonths = [];
+        let availableQcMonths = [];
+        let pendingQcMonths = null;
         let selectedQcDates = [];
         let availableQcDates = [];
         let qcTestHcInputs = JSON.parse(localStorage.getItem('qcTestHcInputs') || '{}');
@@ -543,6 +559,74 @@
             jdkpi: null,
             attendance: null
         };
+
+        function getMonthState(scope) {
+            return scope === 'regional'
+                ? { available: availableRegionalMonths, selected: selectedRegionalMonths, pending: pendingRegionalMonths }
+                : { available: availableQcMonths, selected: selectedQcMonths, pending: pendingQcMonths };
+        }
+
+        function setMonthState(scope, selected, pending = null) {
+            if (scope === 'regional') { selectedRegionalMonths = [...selected]; pendingRegionalMonths = pending === null ? null : [...pending]; }
+            else { selectedQcMonths = [...selected]; pendingQcMonths = pending === null ? null : [...pending]; }
+        }
+
+        function renderMonthCheckboxList(scope) {
+            const state = getMonthState(scope);
+            const box = document.getElementById(`${scope === 'regional' ? 'regional' : 'qc'}-month-options`);
+            const btn = document.getElementById(scope === 'regional' ? 'reg-month-btn' : 'qc-month-btn');
+            if (!box) return;
+            const selected = state.pending !== null ? state.pending : state.selected;
+            box.innerHTML = state.available.length ? state.available.map(m => `<label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-100 cursor-pointer text-xs font-bold text-slate-800"><input type="checkbox" value="${m}" ${selected.includes(m) ? 'checked' : ''} onchange="onMonthCheckboxChange('${scope}', this.value, this.checked)" class="w-3.5 h-3.5 rounded border-slate-300 text-blue-600"><span>${m}</span></label>`).join('') : '<div class="py-2 px-2 text-xs text-slate-400">No months available</div>';
+            if (btn) btn.innerText = !state.selected.length ? 'All Months ▼' : state.selected.length === 1 ? `${state.selected[0]} ▼` : `${state.selected.length} Months Selected ▼`;
+        }
+
+        function toggleMonthDropdown(scope, event) {
+            if (event) event.stopPropagation();
+            const id = scope === 'regional' ? 'regional-month-dropdown' : 'qc-month-dropdown';
+            const target = document.getElementById(id);
+            const opening = target && target.classList.contains('hidden');
+            document.querySelectorAll('[id$="-month-dropdown"]').forEach(el => el.classList.add('hidden'));
+            if (target && opening) {
+                const state = getMonthState(scope);
+                setMonthState(scope, state.selected, state.selected);
+                renderMonthCheckboxList(scope);
+                target.classList.remove('hidden');
+            }
+        }
+
+        function onMonthCheckboxChange(scope, month, checked) {
+            const state = getMonthState(scope);
+            let next = [...(state.pending !== null ? state.pending : state.selected)];
+            if (checked && !next.includes(month)) next.push(month);
+            if (!checked) next = next.filter(x => x !== month);
+            const sorted = state.available.filter(x => next.includes(x));
+            setMonthState(scope, state.selected, sorted);
+        }
+
+        function selectAllMonths(scope, all) {
+            const state = getMonthState(scope);
+            const next = all ? [...state.available] : [];
+            setMonthState(scope, state.selected, next);
+            renderMonthCheckboxList(scope);
+        }
+
+        function confirmMonthFilter(scope) {
+            const state = getMonthState(scope);
+            const next = state.pending !== null ? state.pending : state.selected;
+            setMonthState(scope, next, null);
+            const id = scope === 'regional' ? 'regional-month-dropdown' : 'qc-month-dropdown';
+            document.getElementById(id)?.classList.add('hidden');
+            renderMonthCheckboxList(scope);
+            if (scope === 'regional') { activeRegionalMonth = 'ALL'; renderRegionalKpiView(); }
+            else { activeQcTestMonth = 'ALL'; renderQcTestView(); }
+        }
+
+        document.addEventListener('click', function(e) {
+            if (!e.target.closest('[id$="-month-picker-wrapper"]')) {
+                document.querySelectorAll('[id$="-month-dropdown"]').forEach(el => el.classList.add('hidden'));
+            }
+        });
 
         function getSelectedDatesForScope(scope) {
             if (scope === 'staff') return selectedStaffDates;
@@ -1982,7 +2066,7 @@
         }
 
         function switchQcTestMonth(monthVal) {
-            activeQcTestMonth = monthVal;
+            selectedQcMonths = monthVal === 'ALL' ? [] : [monthVal];
             renderQcTestView();
         }
 
@@ -2011,26 +2095,15 @@
                 return (`20${yA || '00'}-${String(idxA + 1).padStart(2, '0')}`).localeCompare(`20${yB || '00'}-${String(idxB + 1).padStart(2, '0')}`);
             });
 
-            if (activeQcTestMonth !== 'ALL' && !sortedQcMonths.includes(activeQcTestMonth)) {
-                activeQcTestMonth = 'ALL';
-            }
-
-            let qcMonthSelectEl = document.getElementById('qc-month-select');
-            if (qcMonthSelectEl) {
-                let optsHtml = `<option value="ALL" ${activeQcTestMonth === 'ALL' ? 'selected' : ''}>All Months</option>`;
-                sortedQcMonths.forEach(mKey => {
-                    optsHtml += `<option value="${mKey}" ${activeQcTestMonth === mKey ? 'selected' : ''}>${mKey}</option>`;
-                });
-                qcMonthSelectEl.innerHTML = optsHtml;
-            }
+            availableQcMonths = sortedQcMonths;
+            selectedQcMonths = selectedQcMonths.filter(m => availableQcMonths.includes(m));
+            renderMonthCheckboxList('qc');
             updateQcTestModeButtonsUI();
 
             let monthScopedRows = allRows.filter(row => {
                 let dt = parseLocalDate(getVal(row, ['Date'], 0));
                 if (!dt || !/^\d{4}-\d{2}-\d{2}$/.test(dt)) return false;
-                if ((activeQcTestMode === 'daily' || activeQcTestMode === 'monthly') && activeQcTestMonth !== 'ALL') {
-                    return formatMonthKeyFromDate(dt) === activeQcTestMonth;
-                }
+                if (activeQcTestMode === 'monthly' && selectedQcMonths.length > 0) return selectedQcMonths.includes(formatMonthKeyFromDate(dt));
                 return true;
             });
 
@@ -2227,7 +2300,10 @@
                     });
                 });
                 const cards=['ENUO','HGAO','MDY'].map(r=>{const x=totals[r],k=x.hc>0?Math.round(x.total/x.hc):0;return `<div class="rounded-xl border border-slate-200 p-3 bg-white"><div class="text-xs font-black text-slate-500">${r}</div><div class="text-xl font-black text-blue-800">${x.total.toLocaleString()}</div><div class="text-[11px] text-slate-500">Pass ${x.pass} · Fail ${x.fail} · KPI ${k}</div></div>`;}).join('');
-                regionTbody.innerHTML=`<tr><td colspan="7" class="p-2"><div class="grid grid-cols-1 sm:grid-cols-3 gap-2">${cards}</div></td></tr><tr class="bg-slate-800 text-white"><th class="p-2 text-left">Date</th><th class="p-2 text-left">Region</th><th class="p-2 text-right">Total Test</th><th class="p-2 text-right">Pass</th><th class="p-2 text-right">Fail</th><th class="p-2 text-center">HC</th><th class="p-2 text-right">KPI</th></tr>${regionRows.length?regionRows.join(''):'<tr><td colspan="7" class="p-6 text-center text-slate-400">No regional QC records found.</td></tr>'}`;
+                const grandRegionTotals = Object.values(totals).reduce((a,x)=>({total:a.total+x.total,pass:a.pass+x.pass,fail:a.fail+x.fail,hc:a.hc+x.hc}),{total:0,pass:0,fail:0,hc:0});
+                const grandRegionKpi = grandRegionTotals.hc > 0 ? Math.round(grandRegionTotals.total / grandRegionTotals.hc) : 0;
+                const regionTotalRow = `<tr class="bg-slate-100 border-t-2 border-slate-300 font-black"><td class="p-2" colspan="2">TOTAL</td><td class="p-2 text-right text-blue-800">${grandRegionTotals.total.toLocaleString()}</td><td class="p-2 text-right text-emerald-700">${grandRegionTotals.pass.toLocaleString()}</td><td class="p-2 text-right text-rose-700">${grandRegionTotals.fail.toLocaleString()}</td><td class="p-2 text-center text-amber-800">${grandRegionTotals.hc.toLocaleString()}</td><td class="p-2 text-right text-purple-800">${grandRegionKpi.toLocaleString()}</td></tr>`;
+                regionTbody.innerHTML=`<tr><td colspan="7" class="p-2"><div class="grid grid-cols-1 sm:grid-cols-3 gap-2">${cards}</div></td></tr><tr class="bg-slate-800 text-white"><th class="p-2 text-left">Date</th><th class="p-2 text-left">Region</th><th class="p-2 text-right">Total Test</th><th class="p-2 text-right">Pass</th><th class="p-2 text-right">Fail</th><th class="p-2 text-center">HC</th><th class="p-2 text-right">KPI</th></tr>${regionRows.length?regionRows.join('')+regionTotalRow:'<tr><td colspan="7" class="p-6 text-center text-slate-400">No regional QC records found.</td></tr>'}`;
                 const tbl=regionTbody.closest('table'); if(tbl) tbl.className='w-full text-xs border-collapse';
                 const wrap=tbl?.parentElement; if(wrap) wrap.className='rounded-xl border border-slate-200 shadow-sm overflow-hidden';
             }
@@ -3410,26 +3486,10 @@
                 return (`20${yA || '00'}-${String(idxA + 1).padStart(2, '0')}`).localeCompare(`20${yB || '00'}-${String(idxB + 1).padStart(2, '0')}`);
             });
 
-            if (activeRegionalMonth !== 'ALL' && !sortedMonths.includes(activeRegionalMonth)) {
-                activeRegionalMonth = 'ALL';
-            }
-
-            let monthSelectEl = document.getElementById('reg-month-select');
-            if (monthSelectEl) {
-                let optsHtml = `<option value="ALL" ${activeRegionalMonth === 'ALL' ? 'selected' : ''}>All Months</option>`;
-                sortedMonths.forEach(mKey => {
-                    optsHtml += `<option value="${mKey}" ${activeRegionalMonth === mKey ? 'selected' : ''}>${mKey}</option>`;
-                });
-                monthSelectEl.innerHTML = optsHtml;
-            }
-            updateRegionalModeButtonsUI();
-
             rows.forEach(row => {
                 let dt = parseLocalDate(getVal(row, ['Date'], 0));
                 if (!dt) return;
-                if (activeRegionalMode === 'monthly' && activeRegionalMonth !== 'ALL') {
-                    if (formatMonthKeyFromDate(dt) !== activeRegionalMonth) return;
-                }
+                if (activeRegionalMode === 'monthly' && selectedRegionalMonths.length > 0 && !selectedRegionalMonths.includes(formatMonthKeyFromDate(dt))) return;
                 if (Array.isArray(targetDatesArr) && targetDatesArr.length > 0 && !targetDatesArr.includes(dt)) return;
 
                 if (!rowMatchesRegionalTab(row, regionName)) return;
@@ -3495,14 +3555,14 @@
                 const [ma,ya]=a.split("'"); const [mb,yb]=b.split("'");
                 return (`20${ya}-${String(MONTH_SHORT_NAMES.indexOf(ma)+1).padStart(2,'0')}`).localeCompare(`20${yb}-${String(MONTH_SHORT_NAMES.indexOf(mb)+1).padStart(2,'0')}`);
             });
-            if (activeRegionalMonth !== 'ALL' && !sortedMonths.includes(activeRegionalMonth)) activeRegionalMonth='ALL';
-            const monthEl=document.getElementById('reg-month-select');
-            if(monthEl) monthEl.innerHTML=`<option value="ALL">All Months</option>`+sortedMonths.map(m=>`<option value="${m}" ${m===activeRegionalMonth?'selected':''}>${m}</option>`).join('');
+            availableRegionalMonths = sortedMonths;
+            selectedRegionalMonths = selectedRegionalMonths.filter(m => availableRegionalMonths.includes(m));
+            renderMonthCheckboxList('regional');
             updateRegionalModeButtonsUI();
 
             let dates = new Set();
             Object.values(perRegion).forEach(map=>Object.keys(map).forEach(d=>dates.add(d)));
-            let sortedDates=Array.from(dates).filter(d=>activeRegionalMode!=='monthly'||activeRegionalMonth==='ALL'||formatMonthKeyFromDate(d)===activeRegionalMonth).sort();
+            let sortedDates=Array.from(dates).filter(d=>activeRegionalMode!=='monthly'||selectedRegionalMonths.length===0||selectedRegionalMonths.includes(formatMonthKeyFromDate(d))).sort();
             if (selectedRegionalDates.length) sortedDates=sortedDates.filter(d=>selectedRegionalDates.includes(d));
             const totalsByRegion={};
             regions.forEach(r=>totalsByRegion[r]=empty());
