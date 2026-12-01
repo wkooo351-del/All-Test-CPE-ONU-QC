@@ -1002,6 +1002,24 @@
             return leaveByEmpDate;
         }
 
+        // Normalize dates locally for the 1HC JD & KPI filter only.
+        // Other dashboard tabs continue using the existing shared date parser.
+        function normalizeJdKpiDate(rawDate) {
+            let parsed = parseLocalDate(rawDate);
+            if (parsed && /^\d{4}-\d{2}-\d{2}$/.test(parsed)) return parsed;
+
+            let fallback = new Date(rawDate);
+            if (isNaN(fallback.getTime())) return '';
+            let year = fallback.getFullYear();
+            let month = String(fallback.getMonth() + 1).padStart(2, '0');
+            let day = String(fallback.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        function compareJdKpiDates(a, b) {
+            return new Date(`${a}T00:00:00`).getTime() - new Date(`${b}T00:00:00`).getTime();
+        }
+
         function render1hcDailyJdKpiView() {
             let alertsEl = document.getElementById('jdkpi-alerts-container');
             let cardsEl = document.getElementById('jdkpi-cards-container');
@@ -1025,8 +1043,8 @@
             let allMonthsSet = new Set(["Dec'26"]);
 
             sourceRows.forEach(({ row, source }) => {
-                let dt = parseLocalDate(getVal(row, ['Date'], 0));
-                if (!dt || !/^\d{4}-\d{2}-\d{2}$/.test(dt)) return;
+                let dt = normalizeJdKpiDate(getVal(row, ['Date'], 0));
+                if (!dt) return;
 
                 let empName = String(getVal(row, ['Name', 'Employee', 'Staff Name'], 1) || '').trim();
                 if (!empName || empName.toLowerCase() === 'name' || empName.toLowerCase() === 'grand total') return;
@@ -1097,8 +1115,14 @@
                 ? parsedItems.filter(item => item.monthKey === activeJdKpiMonth)
                 : parsedItems;
 
-            availableJdKpiDates = Array.from(new Set(monthScopedItems.map(i => i.date))).sort();
-            selectedJdKpiDates = selectedJdKpiDates.filter(d => availableJdKpiDates.includes(d));
+            // Daily mode shows every date with actual records across all months.
+            // A selected month in Monthly mode shows only dates present in that month.
+            availableJdKpiDates = Array.from(new Set(
+                monthScopedItems.map(i => i.date).filter(Boolean)
+            )).sort(compareJdKpiDates);
+            selectedJdKpiDates = selectedJdKpiDates
+                .filter(d => availableJdKpiDates.includes(d))
+                .sort(compareJdKpiDates);
             if (pendingDateSelections.jdkpi === null) {
                 renderDateCheckboxList('jdkpi', availableJdKpiDates, selectedJdKpiDates, 'All Dates');
             }
