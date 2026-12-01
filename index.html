@@ -1111,12 +1111,13 @@
                 monthSelectEl.innerHTML = optsHtml;
             }
 
-            let monthScopedItems = (activeJdKpiMode === 'monthly' && activeJdKpiMonth !== 'ALL')
+            // Keep the selected month filter active in both Daily and Monthly modes.
+            // For example, when Dec'26 is selected, Daily mode shows only December dates
+            // that have actual Google Sheet records; newly added dates appear on refresh.
+            let monthScopedItems = (activeJdKpiMonth !== 'ALL')
                 ? parsedItems.filter(item => item.monthKey === activeJdKpiMonth)
                 : parsedItems;
 
-            // Daily mode shows every date with actual records across all months.
-            // A selected month in Monthly mode shows only dates present in that month.
             availableJdKpiDates = Array.from(new Set(
                 monthScopedItems.map(i => i.date).filter(Boolean)
             )).sort(compareJdKpiDates);
