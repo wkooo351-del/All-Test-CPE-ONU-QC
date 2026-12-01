@@ -105,7 +105,8 @@
                     <div class="flex flex-wrap items-center gap-2">
                         <select id="inbound-month-select" onchange="switchInboundMonth(this.value)" class="px-3 py-2 text-xs font-extrabold rounded-xl bg-slate-50 text-slate-900 border border-slate-300 cursor-pointer">
                             <option value="Oct'26">Oct'26</option>
-                            <option value="Nov'26" selected>Nov'26</option>
+                            <option value="Nov'26">Nov'26</option>
+                            <option value="Dec'26" selected>Dec'26</option>
                         </select>
                         <button type="button" onclick="renderInboundWeek('Week 1 (1 - 7)', this)" class="inbound-wk-btn px-4 py-2 text-sm font-bold rounded-xl bg-blue-600 text-white shadow">Week 1 (1 - 7)</button>
                         <button type="button" onclick="renderInboundWeek('Week 2 (8 - 14)', this)" class="inbound-wk-btn px-4 py-2 text-sm font-bold rounded-xl bg-white text-slate-800 hover:bg-slate-100 border border-slate-300">Week 2 (8 - 14)</button>
@@ -471,7 +472,7 @@
 
         let staffGroupedDataByMonth = {};
         let staffGroupedData = {};
-        let activeStaffMonth = "Nov'26";
+        let activeStaffMonth = "Dec'26";
         let selectedStaffDates = [];
         let availableStaffDates = [];
 
@@ -488,7 +489,7 @@
 
         let inboundLiveDataByMonth = {};
         let inboundLiveData = {};
-        let activeInboundMonth = "Nov'26";
+        let activeInboundMonth = "Dec'26";
         let activeInboundWeek = 'Week 1 (1 - 7)';
         let activeInboundReportRegion = 'All Region';
         let selectedInboundReportDates = [];
@@ -2385,6 +2386,17 @@
             return await fetchGoogleSheetData(sheetId);
         }
 
+        // Month-specific lookup: do not fall back to a different month's/default tab.
+        async function fetchMonthSheet(sheetId, candidateNames) {
+            if (!sheetId || sheetId.includes("PASTE_")) return [];
+            for (let name of candidateNames) {
+                let rows = await fetchGoogleSheetData(sheetId, name);
+                if (rows && rows.length > 0) return rows;
+            }
+            console.warn("No matching monthly source sheet found:", candidateNames);
+            return [];
+        }
+
         function parseLocalDate(dateRaw) {
             if (!dateRaw && dateRaw !== 0) return "";
             let str = String(dateRaw).trim();
@@ -3031,6 +3043,9 @@
             let novStaffRows = await fetchFlexibleSheet(STAFF_SHEET_ID, ["Nov 26", "Nov'26", "Nov", "Team KPI and Attendence"]);
             staffGroupedDataByMonth["Nov'26"] = processStaffPivotRows(novStaffRows);
 
+            let decStaffRows = await fetchMonthSheet(STAFF_SHEET_ID, ["Dec'26", "Dec 26", "December 26", "December", "Dec"]);
+            staffGroupedDataByMonth["Dec'26"] = processStaffPivotRows(decStaffRows);
+
             staffGroupedData = staffGroupedDataByMonth[activeStaffMonth] || {};
             populateStaffDateFilter();
             renderStaffModernDashboard();
@@ -3042,6 +3057,9 @@
 
             let novInboundRows = await fetchFlexibleSheet(INBOUND_SHEET_ID, ["Nov'26", "Nov 26", "Nov", "Sheet1"]);
             inboundLiveDataByMonth["Nov'26"] = buildInboundMonthData(novInboundRows);
+
+            let decInboundRows = await fetchMonthSheet(INBOUND_SHEET_ID, ["Dec'26", "Dec 26", "December 26", "December", "Dec"]);
+            inboundLiveDataByMonth["Dec'26"] = buildInboundMonthData(decInboundRows);
 
             inboundLiveData = inboundLiveDataByMonth[activeInboundMonth] || getEmptyInboundMonthStructure();
             renderInboundWeek(activeInboundWeek);
