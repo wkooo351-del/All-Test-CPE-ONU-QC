@@ -168,6 +168,9 @@
                         <button id="tab-exchange" onclick="switchTestType('exchange', this)" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition text-white hover:bg-indigo-600 whitespace-nowrap">Exchange</button>
                         <button id="tab-daily" onclick="switchTestType('daily', this)" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition text-white hover:bg-indigo-600 whitespace-nowrap">Daily</button>
                         <button id="tab-monthly" onclick="switchTestType('monthly', this)" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition text-white hover:bg-indigo-600 whitespace-nowrap">Monthly</button>
+                        <select id="onu-month-select" onchange="switchOnuMonth(this.value)" class="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-white text-slate-900 border border-slate-300 cursor-pointer">
+                            <option value="Dec'26" selected>Dec'26</option>
+                        </select>
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5">
                         <button onclick="switchOnuRegion('All Region', this)" class="onu-region-btn px-3 py-1.5 text-xs font-bold rounded-xl bg-indigo-600 text-white shadow transition">All Region</button>
@@ -520,6 +523,7 @@
         let onuData = { firstTest: [], secondTest: [], exchangeTest: [] };
         let oltChartInstance = null, failureChartInstance = null, pieChartInstance = null, multiBarChartInstance = null, deviceModelChartInstance = null, paramBarChartInstance = null;
         let currentTestType = 'first';
+        let activeOnuMonth = "Dec'26";
         let currentOnuRegion = 'All Region';
         let autoReloadTimerId = null;
 
@@ -2021,7 +2025,7 @@
             let monthScopedRows = allRows.filter(row => {
                 let dt = parseLocalDate(getVal(row, ['Date'], 0));
                 if (!dt || !/^\d{4}-\d{2}-\d{2}$/.test(dt)) return false;
-                if (activeQcTestMode === 'monthly' && activeQcTestMonth !== 'ALL') {
+                if ((activeQcTestMode === 'daily' || activeQcTestMode === 'monthly') && activeQcTestMonth !== 'ALL') {
                     return formatMonthKeyFromDate(dt) === activeQcTestMonth;
                 }
                 return true;
@@ -2341,6 +2345,11 @@
                     }
                 }
             });
+            updateOnuDashboard();
+        }
+
+        function switchOnuMonth(monthKey) {
+            activeOnuMonth = monthKey;
             updateOnuDashboard();
         }
 
@@ -4315,8 +4324,40 @@
                 typeLabel = currentTestType === 'daily' ? "Daily Combined" : "Monthly Combined";
             }
 
+            // Build the available month list from the actual ONU QC records.
+            let onuMonthSet = new Set();
+            [ ...(onuData.firstTest || []), ...(onuData.secondTest || []), ...(onuData.exchangeTest || []) ].forEach(row => {
+                let rowDate = parseLocalDate(getVal(row, ['Date', 'Time', 'Timestamp'], 0));
+                if (rowDate && /^\d{4}-\d{2}-\d{2}$/.test(rowDate)) {
+                    let monthKey = formatMonthKeyFromDate(rowDate);
+                    if (monthKey) onuMonthSet.add(monthKey);
+                }
+            });
+            let sortedOnuMonths = Array.from(onuMonthSet).sort((a, b) => {
+                let [mA, yA] = a.split("'");
+                let [mB, yB] = b.split("'");
+                let idxA = MONTH_SHORT_NAMES.indexOf(mA);
+                let idxB = MONTH_SHORT_NAMES.indexOf(mB);
+                return (`20${yA || '00'}-${String(idxA + 1).padStart(2, '0')}`).localeCompare(`20${yB || '00'}-${String(idxB + 1).padStart(2, '0')}`);
+            });
+            if (sortedOnuMonths.length && !sortedOnuMonths.includes(activeOnuMonth)) {
+                activeOnuMonth = sortedOnuMonths[sortedOnuMonths.length - 1];
+            }
+            let onuMonthSelect = document.getElementById('onu-month-select');
+            if (onuMonthSelect) {
+                onuMonthSelect.innerHTML = sortedOnuMonths.map(m => `<option value="${m}" ${m === activeOnuMonth ? 'selected' : ''}>${m}</option>`).join('');
+                if (!sortedOnuMonths.length) onuMonthSelect.innerHTML = `<option value="${activeOnuMonth}">${activeOnuMonth}</option>`;
+            }
+
             if (currentOnuRegion !== 'All Region') {
                 activeRows = activeRows.filter(row => detectOnuRegion(row) === currentOnuRegion);
+            }
+            // Daily view follows the selected month and only includes dates with real records.
+            if (currentTestType === 'daily' && activeOnuMonth !== 'ALL') {
+                activeRows = activeRows.filter(row => {
+                    let rowDate = parseLocalDate(getVal(row, ['Date', 'Time', 'Timestamp'], 0));
+                    return !!rowDate && formatMonthKeyFromDate(rowDate) === activeOnuMonth;
+                });
             }
 
             const paramKeys = ['Rx', 'Tx', 'Bias', 'Volt', 'Temp', 'Online', 'Offline', 'BIP8', 'Gasp', 'LOS'];
@@ -4568,7 +4609,7 @@
             let dynContainer = document.getElementById('onu-dynamic-container');
             if (dynContainer) {
                 if (currentTestType === 'daily' || currentTestType === 'monthly') {
-                    let sortedPeriods = Object.keys(periodBreakdown).sort();
+                    let sortedPeriods = Object.keys(periodBreakdown).sort((a, b) => a.localeCompare(b));
                     let rowsHtml = sortedPeriods.map(p => {
                         let d = periodBreakdown[p];
                         let pRate = d.total > 0 ? ((d.pass / d.total) * 100).toFixed(2) + '%' : '0.00%';
