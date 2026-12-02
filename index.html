@@ -2170,6 +2170,14 @@
             });
 
             availableQcMonths = sortedQcMonths;
+            // In QC Test Monthly mode, default the month scope to the current
+            // calendar month when no month has been selected. This prevents
+            // prior-month test dates from appearing in the Date filter.
+            if (activeQcTestMode === 'monthly' && selectedQcMonths.length === 0) {
+                const nowForQcMonth = new Date();
+                const currentQcMonth = `${MONTH_SHORT_NAMES[nowForQcMonth.getMonth()]}'${String(nowForQcMonth.getFullYear()).slice(-2)}`;
+                if (availableQcMonths.includes(currentQcMonth)) selectedQcMonths = [currentQcMonth];
+            }
             selectedQcMonths = selectedQcMonths.filter(m => availableQcMonths.includes(m));
             renderMonthCheckboxList('qc');
             updateQcTestModeButtonsUI();
