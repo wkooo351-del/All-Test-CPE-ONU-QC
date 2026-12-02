@@ -107,11 +107,12 @@
             <div class="sticky top-[58px] z-30 bg-slate-50/95 backdrop-blur-xs py-1 space-y-3">
                 <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
                     <div class="flex flex-wrap items-center gap-2">
-                        <select id="inbound-month-select" onchange="switchInboundMonth(this.value)" class="px-3 py-2 text-xs font-extrabold rounded-xl bg-slate-50 text-slate-900 border border-slate-300 cursor-pointer">
-                            <option value="Oct'26">Oct'26</option>
-                            <option value="Nov'26">Nov'26</option>
-                            <option value="Dec'26" selected>Dec'26</option>
-                        </select>
+                        <div class="relative" id="inbound-month-picker-wrapper">
+                            <button type="button" id="inbound-month-btn" onclick="toggleInboundMonthDropdown(event)" class="px-3 py-2 text-xs font-extrabold rounded-xl bg-slate-50 text-slate-900 border border-slate-300 cursor-pointer">Dec'26 ▼</button>
+                            <div id="inbound-month-dropdown" class="hidden absolute left-0 top-full mt-1.5 w-40 bg-white rounded-xl shadow-xl border border-slate-200 z-50 p-2 space-y-1">
+                                <div id="inbound-month-options" class="space-y-0.5"></div>
+                            </div>
+                        </div>
                         <button type="button" onclick="renderInboundWeek('Week 1 (1 - 7)', this)" class="inbound-wk-btn px-4 py-2 text-sm font-bold rounded-xl bg-blue-600 text-white shadow">Week 1 (1 - 7)</button>
                         <button type="button" onclick="renderInboundWeek('Week 2 (8 - 14)', this)" class="inbound-wk-btn px-4 py-2 text-sm font-bold rounded-xl bg-white text-slate-800 hover:bg-slate-100 border border-slate-300">Week 2 (8 - 14)</button>
                         <button type="button" onclick="renderInboundWeek('Week 3 (15 - 21)', this)" class="inbound-wk-btn px-4 py-2 text-sm font-bold rounded-xl bg-white text-slate-800 hover:bg-slate-100 border border-slate-300">Week 3 (15 - 21)</button>
@@ -438,10 +439,15 @@
 
                         <div class="flex flex-wrap items-center gap-2">
                             <div class="flex items-center gap-1.5">
-                                <label for="rma-month-select" class="text-xs text-slate-500 uppercase font-black">Month:</label>
-                                <select id="rma-month-select" onchange="switchRmaMonth(this.value)" class="px-3 py-1.5 text-xs font-extrabold rounded-xl bg-slate-50 text-slate-900 border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer">
-                                    <option value="ALL" selected>All Months (Jun'26+)</option>
-                                </select>
+                                <label class="text-xs text-slate-500 uppercase font-black">Month:</label>
+                                <div class="relative" id="rma-month-picker-wrapper">
+                                    <button type="button" id="rma-month-btn" onclick="toggleMonthDropdown('rma', event)" class="px-3 py-1.5 text-xs font-extrabold rounded-xl bg-slate-50 text-slate-900 border border-slate-300 cursor-pointer">All Months ▼</button>
+                                    <div id="rma-month-dropdown" class="hidden absolute right-0 top-full mt-1.5 w-48 bg-white rounded-xl shadow-xl border border-slate-200 z-50 p-2 space-y-1.5">
+                                        <div class="flex justify-between items-center px-2 py-1 border-b border-slate-100 text-[11px] font-black"><button type="button" onclick="selectAllMonths('rma', true)" class="text-blue-600 hover:underline">Select All</button><button type="button" onclick="selectAllMonths('rma', false)" class="text-rose-600 hover:underline">Clear</button></div>
+                                        <div id="rma-month-options" class="max-h-48 overflow-y-auto space-y-0.5 px-1"></div>
+                                        <div class="flex justify-end pt-1.5 border-t border-slate-100"><button type="button" onclick="confirmMonthFilter('rma')" class="px-3 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-black">OK</button></div>
+                                    </div>
+                                </div>
                             </div>
 
                             <div class="relative flex items-center gap-1.5" id="rma-date-picker-wrapper">
@@ -562,6 +568,9 @@
         let activeRmaMonth = 'ALL';
         let selectedRmaDates = [];
         let availableRmaDates = [];
+        let selectedRmaMonths = [];
+        let availableRmaMonths = [];
+        let pendingRmaMonths = null;
         let rmaHcInputs = JSON.parse(localStorage.getItem('rmaHcInputs') || '{}');
 
         let onuData = { firstTest: [], secondTest: [], exchangeTest: [] };
@@ -589,20 +598,22 @@
         function getMonthState(scope) {
             if (scope === 'regional') return { available: availableRegionalMonths, selected: selectedRegionalMonths, pending: pendingRegionalMonths };
             if (scope === 'jdkpi') return { available: availableJdKpiMonths, selected: selectedJdKpiMonths, pending: pendingJdKpiMonths };
+            if (scope === 'rma') return { available: availableRmaMonths, selected: selectedRmaMonths, pending: pendingRmaMonths };
             return { available: availableQcMonths, selected: selectedQcMonths, pending: pendingQcMonths };
         }
 
         function setMonthState(scope, selected, pending = null) {
             if (scope === 'regional') { selectedRegionalMonths = [...selected]; pendingRegionalMonths = pending === null ? null : [...pending]; }
             else if (scope === 'jdkpi') { selectedJdKpiMonths = [...selected]; pendingJdKpiMonths = pending === null ? null : [...pending]; activeJdKpiMonth = selectedJdKpiMonths.length === 1 ? selectedJdKpiMonths[0] : 'ALL'; }
+            else if (scope === 'rma') { selectedRmaMonths = [...selected]; pendingRmaMonths = pending === null ? null : [...pending]; activeRmaMonth = selectedRmaMonths.length ? selectedRmaMonths.join(', ') : 'ALL'; }
             else { selectedQcMonths = [...selected]; pendingQcMonths = pending === null ? null : [...pending]; }
         }
 
         function renderMonthCheckboxList(scope) {
             const state = getMonthState(scope);
-            const prefix = scope === 'regional' ? 'regional' : scope === 'jdkpi' ? 'jdkpi' : 'qc';
+            const prefix = scope === 'regional' ? 'regional' : scope === 'jdkpi' ? 'jdkpi' : scope === 'rma' ? 'rma' : 'qc';
             const box = document.getElementById(`${prefix}-month-options`);
-            const btn = document.getElementById(scope === 'regional' ? 'reg-month-btn' : scope === 'jdkpi' ? 'jdkpi-month-btn' : 'qc-month-btn');
+            const btn = document.getElementById(scope === 'regional' ? 'reg-month-btn' : scope === 'jdkpi' ? 'jdkpi-month-btn' : scope === 'rma' ? 'rma-month-btn' : 'qc-month-btn');
             if (!box) return;
             const selected = state.pending !== null ? state.pending : state.selected;
             box.innerHTML = state.available.length ? state.available.map(m => `<label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-100 cursor-pointer text-xs font-bold text-slate-800"><input type="checkbox" value="${m}" ${selected.includes(m) ? 'checked' : ''} onchange="onMonthCheckboxChange('${scope}', this.value, this.checked)" class="w-3.5 h-3.5 rounded border-slate-300 text-blue-600"><span>${m}</span></label>`).join('') : '<div class="py-2 px-2 text-xs text-slate-400">No months available</div>';
@@ -611,7 +622,7 @@
 
         function toggleMonthDropdown(scope, event) {
             if (event) event.stopPropagation();
-            const id = scope === 'regional' ? 'regional-month-dropdown' : scope === 'jdkpi' ? 'jdkpi-month-dropdown' : 'qc-month-dropdown';
+            const id = scope === 'regional' ? 'regional-month-dropdown' : scope === 'jdkpi' ? 'jdkpi-month-dropdown' : scope === 'rma' ? 'rma-month-dropdown' : 'qc-month-dropdown';
             const target = document.getElementById(id);
             const opening = target && target.classList.contains('hidden');
             document.querySelectorAll('[id$="-month-dropdown"]').forEach(el => el.classList.add('hidden'));
@@ -643,11 +654,12 @@
             const state = getMonthState(scope);
             const next = state.pending !== null ? state.pending : state.selected;
             setMonthState(scope, next, null);
-            const id = scope === 'regional' ? 'regional-month-dropdown' : scope === 'jdkpi' ? 'jdkpi-month-dropdown' : 'qc-month-dropdown';
+            const id = scope === 'regional' ? 'regional-month-dropdown' : scope === 'jdkpi' ? 'jdkpi-month-dropdown' : scope === 'rma' ? 'rma-month-dropdown' : 'qc-month-dropdown';
             document.getElementById(id)?.classList.add('hidden');
             renderMonthCheckboxList(scope);
             if (scope === 'regional') { activeRegionalMonth = 'ALL'; renderRegionalKpiView(); }
             else if (scope === 'jdkpi') { selectedJdKpiDates = []; pendingDateSelections.jdkpi = null; render1hcDailyJdKpiView(); }
+            else if (scope === 'rma') { selectedRmaDates = []; pendingDateSelections.rma = null; renderRmaRepairView(); }
             else { activeQcTestMonth = 'ALL'; renderQcTestView(); }
         }
 
@@ -1958,10 +1970,27 @@
             renderDateCheckboxList('staff', availableStaffDates, selectedStaffDates, 'All Dates (Summary)');
         }
 
+        function toggleInboundMonthDropdown(event) {
+            if (event) event.stopPropagation();
+            const dropdown = document.getElementById('inbound-month-dropdown');
+            const opening = dropdown && dropdown.classList.contains('hidden');
+            document.querySelectorAll('[id$="-month-dropdown"]').forEach(el => el.classList.add('hidden'));
+            if (dropdown && opening) dropdown.classList.remove('hidden');
+        }
+
+        function renderInboundMonthCheckboxes() {
+            const months = Object.keys(inboundLiveDataByMonth);
+            const box = document.getElementById('inbound-month-options');
+            if (!box) return;
+            box.innerHTML = months.map(m => `<label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-100 cursor-pointer text-xs font-bold"><input type="checkbox" ${activeInboundMonth === m ? 'checked' : ''} onchange="switchInboundMonth(this.value)" value="${m}" class="w-3.5 h-3.5"><span>${m}</span></label>`).join('');
+            const btn = document.getElementById('inbound-month-btn');
+            if (btn) btn.innerText = `${activeInboundMonth} ▼`;
+        }
+
         function switchInboundMonth(monthKey) {
             activeInboundMonth = monthKey;
-            let selectEl = document.getElementById('inbound-month-select');
-            if (selectEl && selectEl.value !== monthKey) selectEl.value = monthKey;
+            renderInboundMonthCheckboxes();
+            document.getElementById('inbound-month-dropdown')?.classList.add('hidden');
             inboundLiveData = inboundLiveDataByMonth[monthKey] || getEmptyInboundMonthStructure();
             selectedInboundReportDates = [];
             pendingDateSelections.inbound = null;
@@ -2314,7 +2343,8 @@
                         const hc=Number(qcTestHcInputs[`${r}_${dt}`])||0;
                         const kpi=hc>0?Math.round(x.total/hc):0;
                         totals[r].total+=x.total; totals[r].pass+=x.pass; totals[r].fail+=x.fail; totals[r].hc+=hc;
-                        regionRows.push(`<tr class="border-b border-slate-100 hover:bg-slate-50"><td class="p-2 font-bold">${dt}</td><td class="p-2 font-black">${r}</td><td class="p-2 text-right font-black text-blue-700">${x.total.toLocaleString()}</td><td class="p-2 text-right text-emerald-700 font-bold">${x.pass.toLocaleString()}</td><td class="p-2 text-right text-rose-700 font-bold">${x.fail.toLocaleString()}</td><td class="p-2 text-center"><select onchange="handleQcTestHcChange('${r}','${dt}',this.value)" class="w-16 p-1 rounded border border-amber-300 bg-white text-center">${buildQcHcOptionsHtml(hc)}</select></td><td class="p-2 text-right font-black text-purple-700">${kpi}</td></tr>`);
+                        const dateCell = r === 'ENUO' ? `<td rowspan="3" class="p-2 font-bold align-middle bg-slate-50 border-r border-slate-200">${dt}</td>` : '';
+                        regionRows.push(`<tr class="border-b border-slate-100 hover:bg-slate-50">${dateCell}<td class="p-2 font-black">${r}</td><td class="p-2 text-right font-black text-blue-700">${x.total.toLocaleString()}</td><td class="p-2 text-right text-emerald-700 font-bold">${x.pass.toLocaleString()}</td><td class="p-2 text-right text-rose-700 font-bold">${x.fail.toLocaleString()}</td><td class="p-2 text-center"><select onchange="handleQcTestHcChange('${r}','${dt}',this.value)" class="w-16 p-1 rounded border border-amber-300 bg-white text-center">${buildQcHcOptionsHtml(hc)}</select></td><td class="p-2 text-right font-black text-purple-700">${kpi}</td></tr>`);
                     });
                 });
                 const cards=['ENUO','HGAO','MDY'].map(r=>{const x=totals[r],k=x.hc>0?Math.round(x.total/x.hc):0;return `<div class="rounded-xl border border-slate-200 p-3 bg-white"><div class="text-xs font-black text-slate-500">${r}</div><div class="text-xl font-black text-blue-800">${x.total.toLocaleString()}</div><div class="text-[11px] text-slate-500">Pass ${x.pass} · Fail ${x.fail} · KPI ${k}</div></div>`;}).join('');
@@ -2629,23 +2659,15 @@
                 return (yA + String(idxA + 1).padStart(2, '0')).localeCompare(yB + String(idxB + 1).padStart(2, '0'));
             });
 
-            if (activeRmaMonth !== 'ALL' && !sortedMonths.includes(activeRmaMonth)) {
-                activeRmaMonth = 'ALL';
-            }
-
-            let monthSelectEl = document.getElementById('rma-month-select');
-            if (monthSelectEl) {
-                let opts = `<option value="ALL" ${activeRmaMonth === 'ALL' ? 'selected' : ''}>All Months (Jun'26+)</option>`;
-                sortedMonths.forEach(mKey => {
-                    opts += `<option value="${mKey}" ${activeRmaMonth === mKey ? 'selected' : ''}>${mKey}</option>`;
-                });
-                monthSelectEl.innerHTML = opts;
-            }
+            availableRmaMonths = sortedMonths;
+            selectedRmaMonths = selectedRmaMonths.filter(m => availableRmaMonths.includes(m));
+            if (pendingRmaMonths !== null) pendingRmaMonths = pendingRmaMonths.filter(m => availableRmaMonths.includes(m));
+            renderMonthCheckboxList('rma');
 
             let monthFilteredRows = junePlusRows.filter(row => {
                 let dt = parseLocalDate(getVal(row, ['Date', 'Repair Date'], 0));
                 let mKey = formatMonthKeyFromDate(dt);
-                return activeRmaMonth === 'ALL' || mKey === activeRmaMonth;
+                return selectedRmaMonths.length === 0 || selectedRmaMonths.includes(mKey);
             });
 
             availableRmaDates = Array.from(new Set(
@@ -2894,12 +2916,12 @@
             if (sortedReasonCols.length === 0) sortedReasonCols = ["No Issue"];
 
             let actionSubHeadersHtml = sortedActionCols.map(act =>
-                `<th class="p-2 border border-emerald-800 bg-emerald-600 text-white whitespace-nowrap">${act}</th>`
-            ).join('') + `<th class="p-2 border border-emerald-800 bg-emerald-800 text-white whitespace-nowrap">TOTAL PASS</th>`;
+                `<th class="p-1 border border-emerald-800 bg-emerald-600 text-white whitespace-normal break-words">${act}</th>`
+            ).join('') + `<th class="p-1 border border-emerald-800 bg-emerald-800 text-white whitespace-normal break-words">TOTAL PASS</th>`;
 
             let reasonSubHeadersHtml = sortedReasonCols.map(rsn =>
-                `<th class="p-2 border border-rose-800 bg-rose-600 text-white whitespace-nowrap">${rsn}</th>`
-            ).join('') + `<th class="p-2 border border-rose-800 bg-rose-800 text-white whitespace-nowrap">TOTAL FAIL</th>`;
+                `<th class="p-1 border border-rose-800 bg-rose-600 text-white whitespace-normal break-words">${rsn}</th>`
+            ).join('') + `<th class="p-1 border border-rose-800 bg-rose-800 text-white whitespace-normal break-words">TOTAL FAIL</th>`;
 
             let issueRowsHtml = "";
             let actionColTotals = {};
@@ -2918,22 +2940,22 @@
                     let cnt = dObj.passIssues[act] || 0;
                     dayPassSum += cnt;
                     actionColTotals[act] += cnt;
-                    return `<td class="p-2.5 border border-slate-200 text-center ${cnt > 0 ? 'font-black text-emerald-800 bg-emerald-50/30' : 'text-slate-400'}">${cnt > 0 ? cnt : '-'}</td>`;
-                }).join('') + `<td class="p-2.5 border border-slate-200 text-center font-black text-emerald-900 bg-emerald-50/70">${dayPassSum}</td>`;
+                    return `<td class="p-1 border border-slate-200 text-center ${cnt > 0 ? 'font-black text-emerald-800 bg-emerald-50/30' : 'text-slate-400'}">${cnt > 0 ? cnt : '-'}</td>`;
+                }).join('') + `<td class="p-1 border border-slate-200 text-center font-black text-emerald-900 bg-emerald-50/70">${dayPassSum}</td>`;
 
                 let rsnCellsHtml = sortedReasonCols.map(rsn => {
                     let cnt = dObj.failIssues[rsn] || 0;
                     dayFailSum += cnt;
                     reasonColTotals[rsn] += cnt;
-                    return `<td class="p-2.5 border border-slate-200 text-center ${cnt > 0 ? 'font-black text-rose-700 bg-rose-50/30' : 'text-slate-400'}">${cnt > 0 ? cnt : '-'}</td>`;
-                }).join('') + `<td class="p-2.5 border border-slate-200 text-center font-black text-rose-800 bg-rose-50/70">${dayFailSum}</td>`;
+                    return `<td class="p-1 border border-slate-200 text-center ${cnt > 0 ? 'font-black text-rose-700 bg-rose-50/30' : 'text-slate-400'}">${cnt > 0 ? cnt : '-'}</td>`;
+                }).join('') + `<td class="p-1 border border-slate-200 text-center font-black text-rose-800 bg-rose-50/70">${dayFailSum}</td>`;
 
                 grandActionTotal += dayPassSum;
                 grandReasonTotal += dayFailSum;
 
                 issueRowsHtml += `
                     <tr class="hover:bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-800">
-                        <td class="p-2.5 border border-slate-200 text-center whitespace-nowrap font-black text-slate-900 bg-slate-50">${dt}</td>
+                        <td class="p-1 border border-slate-200 text-center whitespace-normal break-words font-black text-slate-900 bg-slate-50">${dt}</td>
                         ${actCellsHtml}
                         ${rsnCellsHtml}
                     </tr>
@@ -2946,11 +2968,11 @@
             }
 
             let actionFooterCellsHtml = sortedActionCols.map(act =>
-                `<td class="p-2.5 border border-slate-300 text-center text-emerald-800 bg-emerald-100/70">${actionColTotals[act].toLocaleString()}</td>`
-            ).join('') + `<td class="p-2.5 border border-slate-300 text-center text-emerald-950 bg-emerald-200/80">${grandActionTotal.toLocaleString()}</td>`;
+                `<td class="p-1 border border-slate-300 text-center text-emerald-800 bg-emerald-100/70">${actionColTotals[act].toLocaleString()}</td>`
+            ).join('') + `<td class="p-1 border border-slate-300 text-center text-emerald-950 bg-emerald-200/80">${grandActionTotal.toLocaleString()}</td>`;
 
             let reasonFooterCellsHtml = sortedReasonCols.map(rsn =>
-                `<td class="p-2.5 border border-slate-300 text-center text-rose-700 bg-rose-100/70">${reasonColTotals[rsn].toLocaleString()}</td>`
+                `<td class="p-1 border border-slate-300 text-center text-rose-700 bg-rose-100/70">${reasonColTotals[rsn].toLocaleString()}</td>`
             ).join('') + `<td class="p-2.5 border border-slate-300 text-center text-rose-900 bg-rose-200/80">${grandReasonTotal.toLocaleString()}</td>`;
 
             let sortedDevices = Array.from(deviceSet).sort();
@@ -3040,13 +3062,13 @@
 
                     <div class="space-y-3 pt-2">
                         <h3 class="text-sm font-black text-slate-900 uppercase tracking-wide">Repair Pass (Repair Action) &amp; Repair Fail (Failure Reason)</h3>
-                        <div class="overflow-x-auto max-h-[420px] overflow-y-auto rounded-xl border border-slate-300 shadow-sm">
-                            <table class="w-full text-left border-collapse border border-slate-300 text-xs">
-                                <thead class="bg-slate-800 text-white uppercase font-black text-center sticky top-0 z-10">
+                        <div class="rounded-xl border border-slate-300 shadow-sm overflow-hidden">
+                            <table class="w-full table-fixed text-left border-collapse border border-slate-300 text-[10px] leading-tight">
+                                <thead class="bg-slate-800 text-white uppercase font-black text-center">
                                     <tr>
-                                        <th rowspan="2" class="p-2.5 border border-slate-600 align-middle bg-slate-800">Date</th>
-                                        <th colspan="${sortedActionCols.length + 1}" class="p-2 border border-emerald-800 bg-emerald-700 text-white">Repair Pass &mdash; Repair Action</th>
-                                        <th colspan="${sortedReasonCols.length + 1}" class="p-2 border border-rose-800 bg-rose-700 text-white">Repair Fail &mdash; Failure Reason</th>
+                                        <th rowspan="2" class="p-1 border border-slate-600 align-middle bg-slate-800 break-words">Date</th>
+                                        <th colspan="${sortedActionCols.length + 1}" class="p-1 border border-emerald-800 bg-emerald-700 text-white">Repair Pass &mdash; Repair Action</th>
+                                        <th colspan="${sortedReasonCols.length + 1}" class="p-1 border border-rose-800 bg-rose-700 text-white">Repair Fail &mdash; Failure Reason</th>
                                     </tr>
                                     <tr>
                                         ${actionSubHeadersHtml}
@@ -3056,7 +3078,7 @@
                                 <tbody>
                                     ${issueRowsHtml}
                                     <tr class="bg-slate-100 font-black text-slate-900 text-center border-t-2 border-slate-300">
-                                        <td class="p-2.5 border border-slate-300 text-right uppercase bg-slate-200">TOTAL</td>
+                                        <td class="p-1 border border-slate-300 text-right uppercase bg-slate-200">TOTAL</td>
                                         ${actionFooterCellsHtml}
                                         ${reasonFooterCellsHtml}
                                     </tr>
@@ -3153,6 +3175,7 @@
             inboundLiveDataByMonth["Dec'26"] = buildInboundMonthData(decInboundRows);
 
             inboundLiveData = inboundLiveDataByMonth[activeInboundMonth] || getEmptyInboundMonthStructure();
+            renderInboundMonthCheckboxes();
             renderInboundWeek(activeInboundWeek);
 
             regionalRawRowsCache = { YGN: null, MYFO: null };
