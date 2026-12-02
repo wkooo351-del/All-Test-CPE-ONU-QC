@@ -1049,17 +1049,27 @@
             return String(Math.round(val));
         }
 
-        // Load the annual regional JD sheet AND the current month's sheet.
-        // Some teams enter December records in a separate Dec'26 tab while the
-        // annual YGN-2026 / MDY-2026 tab is not updated immediately. Merge both
-        // sources and remove exact duplicate task rows so the breakdown is complete
-        // without double-counting records already copied into the annual tab.
+        // Load the annual regional JD sheet plus the current and previous month tabs.
+        // The previous-month tab is required for month-end carry-forward: activity on
+        // the last day of the prior month must appear as QC INBOUND on day 1 of this
+        // month, then be included in QC Test on day 2. Keep the current-month source
+        // unchanged and merge exact duplicates only.
+        function getRegionalMonthTabName(monthOffset = 0) {
+            const now = new Date();
+            const target = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1);
+            const monthName = MONTH_SHORT_NAMES[target.getMonth()];
+            const yearShort = String(target.getFullYear()).slice(-2);
+            return `${monthName} ${yearShort}`;
+        }
+
         async function fetchJdKpiSourceRows(sheetId, annualSheetNames, legacySheetNames) {
-            // Read the annual tab and the exact monthly tab separately. The December
-            // source tab in both YGN and MDY workbooks is named "Dec 26".
+            // Read annual + previous/current monthly tabs. For Dec 2026 this fetches
+            // "Nov 26" and "Dec 26", in addition to YGN-2026 / MDY-2026.
             // Do not stop at another non-empty alias such as "Dec'26".
             let rows = [];
-            for (const tabName of [...(annualSheetNames || []), 'Dec 26']) {
+            const monthTabs = [getRegionalMonthTabName(-1), getRegionalMonthTabName(0)];
+            const sourceTabs = [...new Set([...(annualSheetNames || []), ...monthTabs])];
+            for (const tabName of sourceTabs) {
                 const tabRows = await fetchGoogleSheetData(sheetId, tabName);
                 if (tabRows && tabRows.length) rows.push(...tabRows);
             }
