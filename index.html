@@ -50,7 +50,7 @@
                         <button type="button" id="jdkpi-mode-daily" onclick="switchJdKpiMode('daily')" class="px-3 py-1 rounded-lg text-xs font-black transition bg-indigo-600 text-white shadow cursor-pointer">Daily</button>
                         <button type="button" id="jdkpi-mode-monthly" onclick="switchJdKpiMode('monthly')" class="px-3 py-1 rounded-lg text-xs font-black transition bg-white text-slate-700 hover:bg-slate-100 cursor-pointer">Monthly</button>
 
-                        <div id="jdkpi-month-filter-wrapper" class="hidden relative flex items-center gap-1.5 ml-1" >
+                        <div id="jdkpi-month-picker-wrapper" class="hidden relative flex items-center gap-1.5 ml-1" >
                             <label class="text-xs font-black text-slate-500 uppercase">Month:</label>
                             <button type="button" id="jdkpi-month-btn" onclick="toggleMonthDropdown('jdkpi', event)" class="px-2.5 py-1 text-xs font-extrabold rounded-lg bg-slate-50 text-slate-900 border border-slate-300 cursor-pointer">All Months ▼</button>
                             <div id="jdkpi-month-dropdown" class="hidden absolute left-0 top-full mt-1.5 w-48 bg-white rounded-xl shadow-xl border border-slate-200 z-50 p-2 space-y-1.5">
@@ -995,7 +995,7 @@
         function updateJdKpiModeButtonsUI() {
             let dailyBtn = document.getElementById('jdkpi-mode-daily');
             let monthlyBtn = document.getElementById('jdkpi-mode-monthly');
-            let monthFilterWrap = document.getElementById('jdkpi-month-filter-wrapper');
+            let monthFilterWrap = document.getElementById('jdkpi-month-picker-wrapper');
             if (dailyBtn) {
                 dailyBtn.className = activeJdKpiMode === 'daily'
                     ? 'px-3 py-1 rounded-lg text-xs font-black transition bg-indigo-600 text-white shadow cursor-pointer'
@@ -2160,6 +2160,32 @@
             let regionTestByDate = {};
             let testDatesSet = new Set();
 
+            // QC INBOUND is posted one day after the source activity date.
+            // Read source activity from the complete YGN-2026 + MDY-2026 rows,
+            // not monthScopedRows, so Nov 30 activity is still available for Dec 1.
+            allRows.forEach((row, rowIdx) => {
+                let dt = parseLocalDate(getVal(row, ['Date'], 0));
+                if (!dt || !/^\d{4}-\d{2}-\d{2}$/.test(dt)) return;
+                let jd = String(getVal(row, ['Daily (JD)', 'JD', 'Daily', 'Daily JD'], 4) || '').trim().toLowerCase();
+                let qtyRaw = parseFloat(getVal(row, ['KPI', 'Qty', 'QTY', 'Quantity', 'Total'], 3));
+                let rawArr = row['_rawArray'] || [];
+                let deviceNameText = String(getVal(row, ['Device Name', 'Device', 'Model', 'CPE Type'], 2) || rawArr[2] || '').trim().toUpperCase();
+                let isFfoCleaningJd = jd.includes('clean') && deviceNameText.includes('FFO');
+                let isRunJd = jd === 'run' || jd === 'terminal' || jd.includes('terminal');
+                if (!isRunJd && !isFfoCleaningJd) return;
+
+                let inboundQty = (!isNaN(qtyRaw) && qtyRaw > 0) ? qtyRaw : 1;
+                inboundByDate[dt] = (inboundByDate[dt] || 0) + inboundQty;
+
+                let rKey = rowMatchesQcRegion(row, 'ENUO') ? 'ENUO'
+                    : (rowMatchesQcRegion(row, 'HGAO') ? 'HGAO'
+                    : (rowMatchesQcRegion(row, 'MDY') ? 'MDY' : null));
+                if (rKey) {
+                    if (!regionInboundByDate[dt]) regionInboundByDate[dt] = { ENUO: 0, HGAO: 0, MDY: 0 };
+                    regionInboundByDate[dt][rKey] += inboundQty;
+                }
+            });
+
             // Deduplicate test counts per (Date, Region, MAC/Serial) so multiple sub-checks on the same device do not inflate Total Test
             let seenTestKeys = new Set();
             let seenRegionTestKeys = new Set();
@@ -2173,20 +2199,7 @@
                 let macStr = String(getVal(row, ['MAC', 'Mac Address'], 5) || '').trim().toUpperCase();
                 let hasValidMac = isValidRegionalMac(macStr);
 
-                let isCleaningJd = jd.includes('clean');
-                let isRunJd = jd === 'run' || jd === 'terminal' || jd.includes('terminal');
                 let isTestJd = jd.includes('lan port test') || jd.includes('speed test') || jd === 'dbm' || jd.includes('dbm test');
-
-                let rawArr = row['_rawArray'] || [];
-                let deviceNameText = String(
-                    getVal(row, ['Device Name', 'Device', 'Model', 'CPE Type'], 2) || rawArr[2] || ''
-                ).trim().toUpperCase();
-                let isFfoDevice = deviceNameText.includes('FFO');
-                let isFfoCleaningJd = isCleaningJd && isFfoDevice;
-
-                // Terminal(RUN) requires valid MAC or positive Qty; Cleaning(FFO) uses Qty or 1
-                let validRunInbound = isRunJd && (hasValidMac || (!isNaN(qtyRaw) && qtyRaw > 0));
-                let isQcInboundRow = isFfoCleaningJd || validRunInbound;
 
                 let rKey = rowMatchesQcRegion(row, 'ENUO') ? 'ENUO'
                     : (rowMatchesQcRegion(row, 'HGAO') ? 'HGAO'
@@ -2195,11 +2208,6 @@
                 let deviceIdentity = hasValidMac ? macStr : `ROW_${rowIdx}`;
 
                 if (rowMatchesQcRegion(row, activeQcTestRegion)) {
-                    if (isQcInboundRow) {
-                        let inboundUnit = (!isNaN(qtyRaw) && qtyRaw > 0) ? qtyRaw : 1;
-                        inboundByDate[dt] = (inboundByDate[dt] || 0) + inboundUnit;
-                    }
-
                     if (isTestJd) {
                         testDatesSet.add(dt);
                         let dedupKey = `${dt}__${activeQcTestRegion}__${jd}__${deviceIdentity}`;
@@ -2218,12 +2226,6 @@
                 }
 
                 if (rKey) {
-                    if (isQcInboundRow) {
-                        let inboundUnit = (!isNaN(qtyRaw) && qtyRaw > 0) ? qtyRaw : 1;
-                        if (!regionInboundByDate[dt]) regionInboundByDate[dt] = { ENUO: 0, HGAO: 0, MDY: 0 };
-                        regionInboundByDate[dt][rKey] += inboundUnit;
-                    }
-
                     if (isTestJd) {
                         testDatesSet.add(dt);
                         let regDedupKey = `${dt}__${rKey}__${jd}__${deviceIdentity}`;
