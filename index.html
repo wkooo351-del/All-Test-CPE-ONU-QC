@@ -35,31 +35,24 @@
                     <input id="login-password" type="password" autocomplete="current-password" required class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Enter your password">
                 </div>
                 <p id="login-error" class="hidden rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700" role="alert"></p>
+                <p id="login-notice" class="hidden rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-700" role="status"></p>
                 <button id="login-submit" type="submit" class="w-full rounded-lg bg-blue-600 px-4 py-3 text-sm font-black text-white shadow hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">Login</button>
+                <button id="forgot-password-btn" type="button" class="w-full text-center text-xs font-bold text-blue-600 hover:text-blue-800">Forgot password?</button>
             </form>
-            <p class="mt-5 text-center text-[11px] text-slate-400">Authorized users only</p>
-        </div>
-    </div>
-
-    <div id="password-recovery-overlay" class="hidden fixed inset-0 z-[110] flex items-center justify-center bg-slate-950 px-4 py-8">
-        <div class="w-full max-w-md rounded-2xl bg-white p-6 sm:p-8 shadow-2xl">
-            <div class="mb-6 text-center">
-                <div class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-600 text-xl font-black text-white">✓</div>
-                <h2 class="text-xl font-black text-slate-900">Set a New Password</h2>
-                <p class="mt-1 text-sm text-slate-500">Enter and confirm your new dashboard password.</p>
-            </div>
-            <form id="password-recovery-form" class="space-y-4">
+            <form id="password-reset-form" class="hidden space-y-4">
+                <p class="text-sm text-slate-600">Enter your new password below.</p>
                 <div>
                     <label for="new-password" class="mb-1 block text-xs font-bold uppercase text-slate-600">New Password</label>
                     <input id="new-password" type="password" autocomplete="new-password" minlength="8" required class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="At least 8 characters">
                 </div>
                 <div>
                     <label for="confirm-new-password" class="mb-1 block text-xs font-bold uppercase text-slate-600">Confirm New Password</label>
-                    <input id="confirm-new-password" type="password" autocomplete="new-password" minlength="8" required class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Enter the password again">
+                    <input id="confirm-new-password" type="password" autocomplete="new-password" minlength="8" required class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Re-enter new password">
                 </div>
-                <p id="password-recovery-message" class="hidden rounded-lg border p-3 text-xs font-semibold" role="alert"></p>
-                <button id="password-recovery-submit" type="submit" class="w-full rounded-lg bg-emerald-600 px-4 py-3 text-sm font-black text-white shadow hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60">Update Password</button>
+                <p id="reset-password-message" class="hidden rounded-lg border p-3 text-xs font-semibold" role="status"></p>
+                <button id="reset-password-submit" type="submit" class="w-full rounded-lg bg-emerald-600 px-4 py-3 text-sm font-black text-white shadow hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60">Save New Password</button>
             </form>
+            <p class="mt-5 text-center text-[11px] text-slate-400">Authorized users only</p>
         </div>
     </div>
 
@@ -4759,28 +4752,28 @@
             el.classList.remove('hidden');
         }
 
-        function showPasswordRecoveryScreen() {
-            document.getElementById('login-overlay').classList.add('hidden');
-            document.getElementById('password-recovery-overlay').classList.remove('hidden');
-            document.getElementById('app-header').classList.add('hidden');
-            document.getElementById('app-main').classList.add('hidden');
-            if (autoReloadTimerId) { clearInterval(autoReloadTimerId); autoReloadTimerId = null; }
-        }
-
-        function showPasswordRecoveryMessage(message, isError = true) {
-            const el = document.getElementById('password-recovery-message');
-            el.textContent = message;
-            el.className = isError
-                ? 'rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700'
-                : 'rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-700';
-        }
-
         function showLoginScreen(message = '') {
-            document.getElementById('password-recovery-overlay').classList.add('hidden');
             document.getElementById('login-overlay').classList.remove('hidden');
             document.getElementById('app-header').classList.add('hidden');
             document.getElementById('app-main').classList.add('hidden');
             if (message) showLoginError(message);
+        }
+
+        function showPasswordResetScreen() {
+            document.getElementById('login-overlay').classList.remove('hidden');
+            document.getElementById('app-header').classList.add('hidden');
+            document.getElementById('app-main').classList.add('hidden');
+            document.getElementById('dashboard-login-form').classList.add('hidden');
+            document.getElementById('password-reset-form').classList.remove('hidden');
+            document.getElementById('login-error').classList.add('hidden');
+            document.getElementById('login-notice').classList.add('hidden');
+            document.querySelector('#login-overlay .mb-6 p').textContent = 'Create a new password for your account';
+        }
+
+        function showNormalLoginScreen() {
+            document.getElementById('password-reset-form').classList.add('hidden');
+            document.getElementById('dashboard-login-form').classList.remove('hidden');
+            document.querySelector('#login-overlay .mb-6 p').textContent = 'Please sign in to continue';
         }
 
         async function activateDashboardForUser(user) {
@@ -4843,35 +4836,6 @@
         }
 
         window.addEventListener('DOMContentLoaded', async () => {
-            document.getElementById('password-recovery-form').addEventListener('submit', async (event) => {
-                event.preventDefault();
-                const button = document.getElementById('password-recovery-submit');
-                const password = document.getElementById('new-password').value;
-                const confirmation = document.getElementById('confirm-new-password').value;
-                if (password.length < 8) {
-                    showPasswordRecoveryMessage('Password must be at least 8 characters.');
-                    return;
-                }
-                if (password !== confirmation) {
-                    showPasswordRecoveryMessage('The passwords do not match.');
-                    return;
-                }
-                button.disabled = true;
-                button.textContent = 'Updating...';
-                const { error } = await dashboardSupabase.auth.updateUser({ password });
-                button.disabled = false;
-                button.textContent = 'Update Password';
-                if (error) {
-                    showPasswordRecoveryMessage(error.message || 'Unable to update password. Please use the latest recovery email link.');
-                    return;
-                }
-                document.getElementById('new-password').value = '';
-                document.getElementById('confirm-new-password').value = '';
-                showPasswordRecoveryMessage('Password updated successfully. Please log in with your new password.', false);
-                await dashboardSupabase.auth.signOut();
-                showLoginScreen('Password updated. Please sign in with your new password.');
-            });
-
             document.getElementById('dashboard-login-form').addEventListener('submit', async (event) => {
                 event.preventDefault();
                 const button = document.getElementById('login-submit');
@@ -4879,6 +4843,7 @@
                 const password = document.getElementById('login-password').value;
                 const errorBox = document.getElementById('login-error');
                 errorBox.classList.add('hidden');
+                document.getElementById('login-notice').classList.add('hidden');
                 button.disabled = true;
                 button.textContent = 'Signing in...';
                 const { data, error } = await dashboardSupabase.auth.signInWithPassword({ email, password });
@@ -4891,9 +4856,67 @@
                 await activateDashboardForUser(data.user);
             });
 
+            document.getElementById('forgot-password-btn').addEventListener('click', async () => {
+                const email = document.getElementById('login-email').value.trim();
+                if (!email) {
+                    showLoginError('Please enter your email address first.');
+                    document.getElementById('login-email').focus();
+                    return;
+                }
+                const button = document.getElementById('forgot-password-btn');
+                button.disabled = true;
+                button.textContent = 'Sending recovery email...';
+                const { error } = await dashboardSupabase.auth.resetPasswordForEmail(email, {
+                    redirectTo: 'https://wkooo351-del.github.io/All-Test-CPE-ONU-QC/'
+                });
+                button.disabled = false;
+                button.textContent = 'Forgot password?';
+                if (error) showLoginError(error.message);
+                else {
+                    const notice = document.getElementById('login-notice');
+                    notice.textContent = 'If this email is registered, a password recovery link has been sent.';
+                    notice.classList.remove('hidden');
+                }
+            });
+
+            document.getElementById('password-reset-form').addEventListener('submit', async (event) => {
+                event.preventDefault();
+                const password = document.getElementById('new-password').value;
+                const confirm = document.getElementById('confirm-new-password').value;
+                const message = document.getElementById('reset-password-message');
+                if (password.length < 8) {
+                    message.textContent = 'Password must be at least 8 characters.';
+                    message.className = 'rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700';
+                    return;
+                }
+                if (password !== confirm) {
+                    message.textContent = 'The passwords do not match.';
+                    message.className = 'rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700';
+                    return;
+                }
+                const button = document.getElementById('reset-password-submit');
+                button.disabled = true;
+                button.textContent = 'Saving...';
+                const { error } = await dashboardSupabase.auth.updateUser({ password });
+                button.disabled = false;
+                button.textContent = 'Save New Password';
+                if (error) {
+                    message.textContent = error.message || 'Could not update password. Please request a new recovery link.';
+                    message.className = 'rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700';
+                    return;
+                }
+                await dashboardSupabase.auth.signOut();
+                showNormalLoginScreen();
+                document.getElementById('new-password').value = '';
+                document.getElementById('confirm-new-password').value = '';
+                const notice = document.getElementById('login-notice');
+                notice.textContent = 'Password updated successfully. Please sign in with your new password.';
+                notice.classList.remove('hidden');
+            });
+
             dashboardSupabase.auth.onAuthStateChange((event, session) => {
                 if (event === 'PASSWORD_RECOVERY') {
-                    showPasswordRecoveryScreen();
+                    showPasswordResetScreen();
                     return;
                 }
                 if (event === 'SIGNED_OUT' || !session) {
@@ -4912,7 +4935,10 @@
                 showLoginScreen('Unable to check login session. Please sign in again.');
                 return;
             }
-            if (sessionData.session && sessionData.session.user) {
+            const recoveryInUrl = /(?:^|[&#])type=recovery(?:&|$)/i.test(window.location.hash) || /[?&]type=recovery(?:&|$)/i.test(window.location.search);
+            if (recoveryInUrl && sessionData.session) {
+                showPasswordResetScreen();
+            } else if (sessionData.session && sessionData.session.user) {
                 await activateDashboardForUser(sessionData.session.user);
             } else {
                 showLoginScreen();
