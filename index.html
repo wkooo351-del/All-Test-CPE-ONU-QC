@@ -37,6 +37,19 @@
                 <p id="login-error" class="hidden rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700" role="alert"></p>
                 <button id="login-submit" type="submit" class="w-full rounded-lg bg-blue-600 px-4 py-3 text-sm font-black text-white shadow hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">Login</button>
             </form>
+            <form id="dashboard-recovery-form" class="hidden space-y-4">
+                <div>
+                    <label for="recovery-new-password" class="mb-1 block text-xs font-bold uppercase text-slate-600">New password</label>
+                    <input id="recovery-new-password" type="password" autocomplete="new-password" minlength="8" required class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Enter new password (at least 8 characters)">
+                </div>
+                <div>
+                    <label for="recovery-confirm-password" class="mb-1 block text-xs font-bold uppercase text-slate-600">Confirm new password</label>
+                    <input id="recovery-confirm-password" type="password" autocomplete="new-password" minlength="8" required class="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" placeholder="Confirm new password">
+                </div>
+                <p id="recovery-error" class="hidden rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700" role="alert"></p>
+                <p id="recovery-success" class="hidden rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-700" role="status"></p>
+                <button id="recovery-submit" type="submit" class="w-full rounded-lg bg-emerald-600 px-4 py-3 text-sm font-black text-white shadow hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60">Save new password</button>
+            </form>
             <p class="mt-5 text-center text-[11px] text-slate-400">Authorized users only</p>
         </div>
     </div>
@@ -4744,6 +4757,23 @@
             if (message) showLoginError(message);
         }
 
+        function showPasswordRecoveryScreen() {
+            document.getElementById('login-overlay').classList.remove('hidden');
+            document.getElementById('app-header').classList.add('hidden');
+            document.getElementById('app-main').classList.add('hidden');
+            document.getElementById('dashboard-login-form').classList.add('hidden');
+            document.getElementById('dashboard-recovery-form').classList.remove('hidden');
+            document.querySelector('#login-overlay h1').textContent = 'Set a new password';
+            document.querySelector('#login-overlay h1 + p').textContent = 'Choose a new password for your account';
+        }
+
+        function showNormalLoginScreen() {
+            document.getElementById('dashboard-recovery-form').classList.add('hidden');
+            document.getElementById('dashboard-login-form').classList.remove('hidden');
+            document.querySelector('#login-overlay h1').textContent = 'Provision Dashboard';
+            document.querySelector('#login-overlay h1 + p').textContent = 'Please sign in to continue';
+        }
+
         async function activateDashboardForUser(user) {
             if (!user || !user.id) {
                 showLoginScreen();
@@ -4804,6 +4834,45 @@
         }
 
         window.addEventListener('DOMContentLoaded', async () => {
+            showNormalLoginScreen();
+            document.getElementById('dashboard-recovery-form').addEventListener('submit', async (event) => {
+                event.preventDefault();
+                const newPassword = document.getElementById('recovery-new-password').value;
+                const confirmPassword = document.getElementById('recovery-confirm-password').value;
+                const errorBox = document.getElementById('recovery-error');
+                const successBox = document.getElementById('recovery-success');
+                const button = document.getElementById('recovery-submit');
+                errorBox.classList.add('hidden');
+                successBox.classList.add('hidden');
+                if (newPassword.length < 8) {
+                    errorBox.textContent = 'Password must be at least 8 characters.';
+                    errorBox.classList.remove('hidden');
+                    return;
+                }
+                if (newPassword !== confirmPassword) {
+                    errorBox.textContent = 'The passwords do not match.';
+                    errorBox.classList.remove('hidden');
+                    return;
+                }
+                button.disabled = true;
+                button.textContent = 'Saving...';
+                const { error } = await dashboardSupabase.auth.updateUser({ password: newPassword });
+                button.disabled = false;
+                button.textContent = 'Save new password';
+                if (error) {
+                    errorBox.textContent = error.message || 'Unable to update password. Please request a new recovery email.';
+                    errorBox.classList.remove('hidden');
+                    return;
+                }
+                successBox.textContent = 'Password updated. Please sign in with your new password.';
+                successBox.classList.remove('hidden');
+                document.getElementById('recovery-new-password').value = '';
+                document.getElementById('recovery-confirm-password').value = '';
+                await dashboardSupabase.auth.signOut();
+                showNormalLoginScreen();
+                showLoginScreen('Password updated successfully. Please sign in with your new password.');
+            });
+
             document.getElementById('dashboard-login-form').addEventListener('submit', async (event) => {
                 event.preventDefault();
                 const button = document.getElementById('login-submit');
@@ -4824,6 +4893,10 @@
             });
 
             dashboardSupabase.auth.onAuthStateChange((event, session) => {
+                if (event === 'PASSWORD_RECOVERY') {
+                    showPasswordRecoveryScreen();
+                    return;
+                }
                 if (event === 'SIGNED_OUT' || !session) {
                     dashboardActiveUserId = null;
                     dashboardAppStarted = false;
@@ -4840,7 +4913,10 @@
                 showLoginScreen('Unable to check login session. Please sign in again.');
                 return;
             }
-            if (sessionData.session && sessionData.session.user) {
+            const recoveryRedirect = /(?:^|[&#])type=recovery(?:&|$)/.test(window.location.hash.replace(/^#/, ''));
+            if (recoveryRedirect) {
+                showPasswordRecoveryScreen();
+            } else if (sessionData.session && sessionData.session.user) {
                 await activateDashboardForUser(sessionData.session.user);
             } else {
                 showLoginScreen();
