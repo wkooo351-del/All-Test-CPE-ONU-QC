@@ -2037,6 +2037,23 @@
             return `${py}-${pm}-${pd}`;
         }
 
+        function getNextIsoDate(isoDate) {
+            if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return "";
+            let [y, m, d] = isoDate.split('-').map(Number);
+            let dtObj = new Date(Date.UTC(y, m - 1, d));
+            dtObj.setUTCDate(dtObj.getUTCDate() + 1);
+            let ny = dtObj.getUTCFullYear();
+            let nm = String(dtObj.getUTCMonth() + 1).padStart(2, '0');
+            let nd = String(dtObj.getUTCDate()).padStart(2, '0');
+            return `${ny}-${nm}-${nd}`;
+        }
+
+        function parseQcInboundQty(row) {
+            const raw = getVal(row, ['QTY', 'Qty', 'Quantity', 'Total', 'KPI'], 3);
+            const n = parseFloat(String(raw ?? '').replace(/,/g, '').trim());
+            return Number.isFinite(n) && n > 0 ? n : 1;
+        }
+
         function rowMatchesQcRegion(row, regKey) {
             if (regKey === 'ALL') return true;
             let rawArr = row['_rawArray'] || [];
@@ -2160,29 +2177,30 @@
             let regionTestByDate = {};
             let testDatesSet = new Set();
 
-            // QC INBOUND is posted one day after the source activity date.
-            // Read source activity from the complete YGN-2026 + MDY-2026 rows,
-            // not monthScopedRows, so Nov 30 activity is still available for Dec 1.
-            allRows.forEach((row, rowIdx) => {
-                let dt = parseLocalDate(getVal(row, ['Date'], 0));
-                if (!dt || !/^\d{4}-\d{2}-\d{2}$/.test(dt)) return;
-                let jd = String(getVal(row, ['Daily (JD)', 'JD', 'Daily', 'Daily JD'], 4) || '').trim().toLowerCase();
-                let qtyRaw = parseFloat(getVal(row, ['KPI', 'Qty', 'QTY', 'Quantity', 'Total'], 3));
-                let rawArr = row['_rawArray'] || [];
-                let deviceNameText = String(getVal(row, ['Device Name', 'Device', 'Model', 'CPE Type'], 2) || rawArr[2] || '').trim().toUpperCase();
-                let isFfoCleaningJd = jd.includes('clean') && deviceNameText.includes('FFO');
-                let isRunJd = jd === 'run' || jd === 'terminal' || jd.includes('terminal');
+            // QC INBOUND is displayed on the day AFTER the source activity date.
+            // Source rows come from the complete YGN-2026 + MDY-2026 datasets,
+            // so month-end activity (e.g. Nov 30) is posted on the next month's Dec 1 row.
+            allRows.forEach((row) => {
+                const sourceDate = parseLocalDate(getVal(row, ['Date'], 0));
+                if (!sourceDate || !/^\d{4}-\d{2}-\d{2}$/.test(sourceDate)) return;
+                const jd = String(getVal(row, ['Daily (JD)', 'JD', 'Daily', 'Daily JD'], 4) || '').trim().toUpperCase();
+                const rawArr = row['_rawArray'] || [];
+                const fullRowText = rawArr.map(v => String(v || '')).join(' ').toUpperCase();
+                const isFfoCleaningJd = (jd.includes('FFO') && jd.includes('CLEAN')) || fullRowText.includes('FFO CLEANING');
+                const isRunJd = jd.includes('TERMINAL') || /\bRUN\b/.test(jd);
                 if (!isRunJd && !isFfoCleaningJd) return;
 
-                let inboundQty = (!isNaN(qtyRaw) && qtyRaw > 0) ? qtyRaw : 1;
-                inboundByDate[dt] = (inboundByDate[dt] || 0) + inboundQty;
+                const inboundDate = getNextIsoDate(sourceDate);
+                if (!inboundDate) return;
+                const inboundQty = parseQcInboundQty(row);
+                inboundByDate[inboundDate] = (inboundByDate[inboundDate] || 0) + inboundQty;
 
-                let rKey = rowMatchesQcRegion(row, 'ENUO') ? 'ENUO'
+                const rKey = rowMatchesQcRegion(row, 'ENUO') ? 'ENUO'
                     : (rowMatchesQcRegion(row, 'HGAO') ? 'HGAO'
                     : (rowMatchesQcRegion(row, 'MDY') ? 'MDY' : null));
                 if (rKey) {
-                    if (!regionInboundByDate[dt]) regionInboundByDate[dt] = { ENUO: 0, HGAO: 0, MDY: 0 };
-                    regionInboundByDate[dt][rKey] += inboundQty;
+                    if (!regionInboundByDate[inboundDate]) regionInboundByDate[inboundDate] = { ENUO: 0, HGAO: 0, MDY: 0 };
+                    regionInboundByDate[inboundDate][rKey] += inboundQty;
                 }
             });
 
@@ -2249,6 +2267,17 @@
                 }
             });
 
+            // Include QC INBOUND posting dates as valid display dates too. This is
+            // important when source activity exists on Nov 30 but no QC test row
+            // exists on Dec 1 yet: the Dec 1 inbound must still be visible.
+            Object.keys(inboundByDate).forEach(postDate => {
+                if (activeQcTestMode === 'monthly' && selectedQcMonths.length > 0 && !selectedQcMonths.includes(formatMonthKeyFromDate(postDate))) return;
+                if (activeQcTestRegion !== 'ALL') {
+                    const rInbound = regionInboundByDate[postDate] || {};
+                    if (!(Number(rInbound[activeQcTestRegion]) > 0)) return;
+                }
+                testDatesSet.add(postDate);
+            });
             availableQcDates = Array.from(testDatesSet).sort();
             selectedQcDates = selectedQcDates.filter(d => availableQcDates.includes(d));
             if (pendingDateSelections.qc === null) {
@@ -2274,13 +2303,12 @@
             let rowsHtml = "";
 
             displayDates.forEach(dt => {
-                let prevDt = getPreviousIsoDate(dt);
                 let qcInbound = 0;
                 if (activeQcTestRegion === 'ALL') {
-                    let prevRegInb = regionInboundByDate[prevDt] || { ENUO: 0, HGAO: 0, MDY: 0 };
-                    qcInbound = (prevRegInb.ENUO || 0) + (prevRegInb.HGAO || 0) + (prevRegInb.MDY || 0);
+                    qcInbound = inboundByDate[dt] || 0;
                 } else {
-                    qcInbound = inboundByDate[prevDt] || 0;
+                    let dayRegInb = regionInboundByDate[dt] || {};
+                    qcInbound = dayRegInb[activeQcTestRegion] || 0;
                 }
 
                 let tObj = testByDate[dt] || { total: 0, pass: 0, fail: 0 };
