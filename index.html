@@ -26,6 +26,7 @@
                 <button id="master-btn-onu" onclick="switchMasterTab('section-onu', this)" class="px-3 py-1.5 text-xs font-bold rounded-md text-slate-200 hover:text-white transition">ONU QC</button>
                 <button id="master-btn-qc-test" onclick="switchMasterTab('section-qc-test', this)" class="px-3 py-1.5 text-xs font-bold rounded-md text-slate-200 hover:text-white transition">QC Test</button>
                 <button id="master-btn-rma" onclick="switchMasterTab('section-rma', this)" class="px-3 py-1.5 text-xs font-bold rounded-md text-slate-200 hover:text-white transition">RMA Repair</button>
+                <button id="master-btn-import" onclick="switchMasterTab('section-import', this)" class="px-3 py-1.5 text-xs font-bold rounded-md text-slate-200 hover:text-white transition">Import Files</button>
             </div>
             <div class="flex items-center gap-2 text-xs font-bold text-slate-300">
                 <span id="last-updated">Syncing...</span>
@@ -49,11 +50,14 @@
                         <button type="button" id="jdkpi-mode-daily" onclick="switchJdKpiMode('daily')" class="px-3 py-1 rounded-lg text-xs font-black transition bg-indigo-600 text-white shadow cursor-pointer">Daily</button>
                         <button type="button" id="jdkpi-mode-monthly" onclick="switchJdKpiMode('monthly')" class="px-3 py-1 rounded-lg text-xs font-black transition bg-white text-slate-700 hover:bg-slate-100 cursor-pointer">Monthly</button>
 
-                        <div id="jdkpi-month-filter-wrapper" class="hidden flex items-center gap-1.5 ml-1">
-                            <label for="jdkpi-month-select" class="text-xs font-black text-slate-500 uppercase">Month:</label>
-                            <select id="jdkpi-month-select" onchange="switchJdKpiMonth(this.value)" class="px-2.5 py-1 text-xs font-extrabold rounded-lg bg-slate-50 text-slate-900 border border-slate-300 cursor-pointer">
-                                <option value="ALL">All Months</option>
-                            </select>
+                        <div id="jdkpi-month-filter-wrapper" class="hidden relative flex items-center gap-1.5 ml-1" >
+                            <label class="text-xs font-black text-slate-500 uppercase">Month:</label>
+                            <button type="button" id="jdkpi-month-btn" onclick="toggleMonthDropdown('jdkpi', event)" class="px-2.5 py-1 text-xs font-extrabold rounded-lg bg-slate-50 text-slate-900 border border-slate-300 cursor-pointer">All Months ▼</button>
+                            <div id="jdkpi-month-dropdown" class="hidden absolute left-0 top-full mt-1.5 w-48 bg-white rounded-xl shadow-xl border border-slate-200 z-50 p-2 space-y-1.5">
+                                <div class="flex justify-between items-center px-2 py-1 border-b border-slate-100 text-[11px] font-black"><button type="button" onclick="selectAllMonths('jdkpi', true)" class="text-blue-600 hover:underline">Select All</button><button type="button" onclick="selectAllMonths('jdkpi', false)" class="text-rose-600 hover:underline">Clear</button></div>
+                                <div id="jdkpi-month-options" class="max-h-48 overflow-y-auto space-y-0.5 px-1"></div>
+                                <div class="flex justify-end pt-1.5 border-t border-slate-100"><button type="button" onclick="confirmMonthFilter('jdkpi')" class="px-3 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-black">OK</button></div>
+                            </div>
                         </div>
                     </div>
 
@@ -403,6 +407,23 @@
             </div>
         </div>
 
+        <!-- SECTION: Import Files (dashboard UI; Supabase upload connection will be added after dashboard layout approval) -->
+        <div id="section-import" class="dashboard-section hidden space-y-6">
+            <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                    <div><h2 class="text-lg font-black text-slate-900">Import Excel Files</h2><p class="text-xs text-slate-500 mt-1">Select the latest source workbooks for dashboard update</p></div>
+                    <span class="px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-xs font-black">Supabase connection pending</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <label class="block rounded-xl border border-slate-200 p-4 bg-slate-50"><span class="block text-sm font-black text-slate-800">YGN - 2026.xlsx</span><span class="block text-xs text-slate-500 mt-1">YGN monthly KPI and RMA Repair data</span><input type="file" accept=".xlsx,.xls" class="mt-3 block w-full text-xs text-slate-600"></label>
+                    <label class="block rounded-xl border border-slate-200 p-4 bg-slate-50"><span class="block text-sm font-black text-slate-800">MDY - 2026.xlsx</span><span class="block text-xs text-slate-500 mt-1">MDY monthly KPI data</span><input type="file" accept=".xlsx,.xls" class="mt-3 block w-full text-xs text-slate-600"></label>
+                    <label class="block rounded-xl border border-slate-200 p-4 bg-slate-50"><span class="block text-sm font-black text-slate-800">Daily Inbound KPI 2026.xlsx</span><span class="block text-xs text-slate-500 mt-1">Daily Inbound and Team Attendance</span><input type="file" accept=".xlsx,.xls" class="mt-3 block w-full text-xs text-slate-600"></label>
+                    <label class="block rounded-xl border border-slate-200 p-4 bg-slate-50"><span class="block text-sm font-black text-slate-800">Granfana QC_Report.xlsx</span><span class="block text-xs text-slate-500 mt-1">First Test, Second Test and Exchange</span><input type="file" accept=".xlsx,.xls" class="mt-3 block w-full text-xs text-slate-600"></label>
+                </div>
+                <p class="text-xs text-slate-500 bg-blue-50 border border-blue-100 rounded-lg p-3">ဒီအပိုင်းက Dashboard UI အတွက်သာ ဖြစ်ပါတယ်။ File upload / import ကို Supabase ချိတ်ဆက်ပြီးမှ အလုပ်လုပ်အောင် ဆက်လုပ်ပါမယ်။</p>
+            </div>
+        </div>
+
         <!-- SECTION 6: RMA View -->
         <div id="section-rma" class="dashboard-section hidden space-y-6">
             <div class="sticky top-[58px] z-30 bg-slate-50/95 backdrop-blur-xs pt-1 pb-2 space-y-3">
@@ -443,11 +464,13 @@
                         </div>
                     </div>
 
-                    <div id="rma-frozen-cards" class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    <div id="rma-frozen-cards" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
                         <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 border-l-4 border-l-slate-800">
                             <p class="text-[11px] font-black text-slate-500 uppercase">Total RMA</p>
                             <p id="rma-card-total" class="mt-1 text-2xl font-black text-slate-900">0</p>
                         </div>
+                        <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 border-l-4 border-l-emerald-500"><p class="text-[11px] font-black text-slate-500 uppercase">Repair Pass</p><p id="rma-card-pass" class="mt-1 text-2xl font-black text-emerald-700">0</p></div>
+                        <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 border-l-4 border-l-rose-500"><p class="text-[11px] font-black text-slate-500 uppercase">Repair Fail</p><p id="rma-card-fail" class="mt-1 text-2xl font-black text-rose-700">0</p></div>
                         <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 border-l-4 border-l-amber-500">
                             <p class="text-[11px] font-black text-slate-500 uppercase">Total HC</p>
                             <p id="rma-card-hc" class="mt-1 text-2xl font-black text-amber-700">0</p>
@@ -498,6 +521,9 @@
         let activeJdKpiSource = "ALL";
         let activeJdKpiMode = "daily";
         let activeJdKpiMonth = "ALL";
+        let selectedJdKpiMonths = [];
+        let availableJdKpiMonths = [];
+        let pendingJdKpiMonths = null;
         let selectedJdKpiDates = [];
         let availableJdKpiDates = [];
         let selectedJdKpiEmployee = "";
@@ -510,7 +536,7 @@
         let selectedInboundReportDates = [];
         let availableInboundReportDates = [];
 
-        let activeRegionalTab = 'ENUO';
+        let activeRegionalTab = 'ALL';
         let activeRegionalMode = 'daily';
         let activeRegionalMonth = 'ALL';
         let selectedRegionalMonths = [];
@@ -561,20 +587,22 @@
         };
 
         function getMonthState(scope) {
-            return scope === 'regional'
-                ? { available: availableRegionalMonths, selected: selectedRegionalMonths, pending: pendingRegionalMonths }
-                : { available: availableQcMonths, selected: selectedQcMonths, pending: pendingQcMonths };
+            if (scope === 'regional') return { available: availableRegionalMonths, selected: selectedRegionalMonths, pending: pendingRegionalMonths };
+            if (scope === 'jdkpi') return { available: availableJdKpiMonths, selected: selectedJdKpiMonths, pending: pendingJdKpiMonths };
+            return { available: availableQcMonths, selected: selectedQcMonths, pending: pendingQcMonths };
         }
 
         function setMonthState(scope, selected, pending = null) {
             if (scope === 'regional') { selectedRegionalMonths = [...selected]; pendingRegionalMonths = pending === null ? null : [...pending]; }
+            else if (scope === 'jdkpi') { selectedJdKpiMonths = [...selected]; pendingJdKpiMonths = pending === null ? null : [...pending]; activeJdKpiMonth = selectedJdKpiMonths.length === 1 ? selectedJdKpiMonths[0] : 'ALL'; }
             else { selectedQcMonths = [...selected]; pendingQcMonths = pending === null ? null : [...pending]; }
         }
 
         function renderMonthCheckboxList(scope) {
             const state = getMonthState(scope);
-            const box = document.getElementById(`${scope === 'regional' ? 'regional' : 'qc'}-month-options`);
-            const btn = document.getElementById(scope === 'regional' ? 'reg-month-btn' : 'qc-month-btn');
+            const prefix = scope === 'regional' ? 'regional' : scope === 'jdkpi' ? 'jdkpi' : 'qc';
+            const box = document.getElementById(`${prefix}-month-options`);
+            const btn = document.getElementById(scope === 'regional' ? 'reg-month-btn' : scope === 'jdkpi' ? 'jdkpi-month-btn' : 'qc-month-btn');
             if (!box) return;
             const selected = state.pending !== null ? state.pending : state.selected;
             box.innerHTML = state.available.length ? state.available.map(m => `<label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-100 cursor-pointer text-xs font-bold text-slate-800"><input type="checkbox" value="${m}" ${selected.includes(m) ? 'checked' : ''} onchange="onMonthCheckboxChange('${scope}', this.value, this.checked)" class="w-3.5 h-3.5 rounded border-slate-300 text-blue-600"><span>${m}</span></label>`).join('') : '<div class="py-2 px-2 text-xs text-slate-400">No months available</div>';
@@ -583,7 +611,7 @@
 
         function toggleMonthDropdown(scope, event) {
             if (event) event.stopPropagation();
-            const id = scope === 'regional' ? 'regional-month-dropdown' : 'qc-month-dropdown';
+            const id = scope === 'regional' ? 'regional-month-dropdown' : scope === 'jdkpi' ? 'jdkpi-month-dropdown' : 'qc-month-dropdown';
             const target = document.getElementById(id);
             const opening = target && target.classList.contains('hidden');
             document.querySelectorAll('[id$="-month-dropdown"]').forEach(el => el.classList.add('hidden'));
@@ -615,10 +643,11 @@
             const state = getMonthState(scope);
             const next = state.pending !== null ? state.pending : state.selected;
             setMonthState(scope, next, null);
-            const id = scope === 'regional' ? 'regional-month-dropdown' : 'qc-month-dropdown';
+            const id = scope === 'regional' ? 'regional-month-dropdown' : scope === 'jdkpi' ? 'jdkpi-month-dropdown' : 'qc-month-dropdown';
             document.getElementById(id)?.classList.add('hidden');
             renderMonthCheckboxList(scope);
             if (scope === 'regional') { activeRegionalMonth = 'ALL'; renderRegionalKpiView(); }
+            else if (scope === 'jdkpi') { selectedJdKpiDates = []; pendingDateSelections.jdkpi = null; render1hcDailyJdKpiView(); }
             else { activeQcTestMonth = 'ALL'; renderQcTestView(); }
         }
 
@@ -853,7 +882,7 @@
             document.querySelectorAll('.dashboard-section').forEach(el => el.classList.add('hidden'));
             document.getElementById(sectionId).classList.remove('hidden');
 
-            ['master-btn-1hc-jd-kpi', 'master-btn-inbound', 'master-btn-regional-kpi', 'master-btn-onu', 'master-btn-qc-test', 'master-btn-rma'].forEach(id => {
+            ['master-btn-1hc-jd-kpi', 'master-btn-inbound', 'master-btn-regional-kpi', 'master-btn-onu', 'master-btn-qc-test', 'master-btn-rma', 'master-btn-import'].forEach(id => {
                 let el = document.getElementById(id);
                 if (el) el.className = 'px-3 py-1.5 text-xs font-bold rounded-md text-slate-200 hover:text-white transition';
             });
@@ -1189,24 +1218,16 @@
                 return (`20${yA || '00'}-${String(idxA + 1).padStart(2, '0')}`).localeCompare(`20${yB || '00'}-${String(idxB + 1).padStart(2, '0')}`);
             });
 
-            if (activeJdKpiMonth !== 'ALL' && !sortedMonthOptions.includes(activeJdKpiMonth)) {
-                activeJdKpiMonth = 'ALL';
-            }
-
-            let monthSelectEl = document.getElementById('jdkpi-month-select');
-            if (monthSelectEl) {
-                let optsHtml = `<option value="ALL" ${activeJdKpiMonth === 'ALL' ? 'selected' : ''}>All Months</option>`;
-                sortedMonthOptions.forEach(mKey => {
-                    optsHtml += `<option value="${mKey}" ${activeJdKpiMonth === mKey ? 'selected' : ''}>${mKey}</option>`;
-                });
-                monthSelectEl.innerHTML = optsHtml;
-            }
+            availableJdKpiMonths = sortedMonthOptions;
+            selectedJdKpiMonths = selectedJdKpiMonths.filter(m => availableJdKpiMonths.includes(m));
+            activeJdKpiMonth = selectedJdKpiMonths.length === 1 ? selectedJdKpiMonths[0] : 'ALL';
+            renderMonthCheckboxList('jdkpi');
 
             // Keep the selected month filter active in both Daily and Monthly modes.
             // For example, when Dec'26 is selected, Daily mode shows only December dates
             // that have actual Google Sheet records; newly added dates appear on refresh.
-            let monthScopedItems = (activeJdKpiMonth !== 'ALL')
-                ? parsedItems.filter(item => item.monthKey === activeJdKpiMonth)
+            let monthScopedItems = selectedJdKpiMonths.length
+                ? parsedItems.filter(item => selectedJdKpiMonths.includes(item.monthKey))
                 : parsedItems;
 
             availableJdKpiDates = Array.from(new Set(
@@ -1805,9 +1826,8 @@
                     }
                 }
 
-                if (activeJdKpiMode === 'monthly' && activeJdKpiMonth !== 'ALL') {
-                    if (formatMonthKeyFromDate(dt) !== activeJdKpiMonth) return;
-                }
+                if (selectedJdKpiMonths.length > 0 && !selectedJdKpiMonths.includes(formatMonthKeyFromDate(dt))) return;
+                if (selectedJdKpiMonths.length === 0 && activeJdKpiMonth !== 'ALL' && formatMonthKeyFromDate(dt) !== activeJdKpiMonth) return;
 
                 let cls = classifyAttendanceRecord(row);
                 baseRecords.push({
@@ -1837,7 +1857,7 @@
 
             let rowsHtml = "";
             if (records.length === 0) {
-                rowsHtml = `<tr><td colspan="5" class="p-6 text-center text-slate-400">No Attendance records found in Team KPI and Attendance for the selected filter.</td></tr>`;
+                rowsHtml = `<tr><td colspan="4" class="p-6 text-center text-slate-400">No Attendance records found in Team KPI and Attendance for the selected filter.</td></tr>`;
             } else {
                 rowsHtml = records.map(rec => {
                     let rowBg = rec.status === 'Leave'
@@ -1858,7 +1878,6 @@
                         <tr class="${rowBg} border-b border-slate-200 text-xs font-bold text-slate-800 transition-colors">
                             <td class="p-2.5 border border-slate-200 text-center whitespace-nowrap font-black text-slate-900 bg-white/60">${rec.date}</td>
                             <td class="p-2.5 border border-slate-200 whitespace-nowrap font-black text-slate-900">${rec.name}</td>
-                            <td class="p-2.5 border border-slate-200 text-center whitespace-nowrap font-bold text-slate-700">${rec.rawCategory}</td>
                             <td class="p-2.5 border border-slate-200 text-center whitespace-nowrap">
                                 <span class="px-2.5 py-0.5 rounded-md text-[11px] font-black ${regionBadge}">${rec.region}</span>
                             </td>
@@ -1900,7 +1919,6 @@
                             <tr>
                                 <th class="p-2.5 border border-slate-700 bg-slate-900 text-center whitespace-nowrap">Date</th>
                                 <th class="p-2.5 border border-slate-700 bg-slate-800 whitespace-nowrap">STAFF</th>
-                                <th class="p-2.5 border border-slate-700 bg-indigo-900 text-center whitespace-nowrap">Categories</th>
                                 <th class="p-2.5 border border-slate-700 bg-purple-900 text-center whitespace-nowrap">Region</th>
                                 <th class="p-2.5 border border-slate-700 bg-emerald-900 text-center whitespace-nowrap">Attendance</th>
                             </tr>
@@ -2845,6 +2863,8 @@
             let grandReusePct = grandRma > 0 ? ((grandReuse / grandRma) * 100).toFixed(2) + '%' : '0.00%';
 
             document.getElementById('rma-card-total').innerText = grandRma.toLocaleString();
+            document.getElementById('rma-card-pass').innerText = grandReuse.toLocaleString();
+            document.getElementById('rma-card-fail').innerText = Math.max(0, grandRma - grandReuse).toLocaleString();
             document.getElementById('rma-card-hc').innerText = grandHc.toLocaleString();
             document.getElementById('rma-card-kpi').innerText = grandKpi.toLocaleString();
             document.getElementById('rma-card-reuse').innerText = grandReuse.toLocaleString();
@@ -3593,23 +3613,26 @@
                 regionCards+=`<div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm"><div class="text-xs font-black text-slate-500">${regionNames[r]}</div><div class="text-2xl font-black text-${color}-700 mt-1">${n.toLocaleString()}</div><div class="text-[11px] text-slate-500 mt-1">Total JD QTY</div></div>`;
             });
             let rowsHtml='';
-            if(!sortedDates.length){ rowsHtml='<tr><td colspan="4" class="p-8 text-center text-slate-400">No records found for selected filters.</td></tr>'; }
+            if(!sortedDates.length){ rowsHtml='<tr><td colspan="5" class="p-8 text-center text-slate-400">No records found for selected filters.</td></tr>'; }
             else sortedDates.forEach(d=>{
                 categories.forEach(c=>{
                     const value=Number((activeMap[d]||empty())[c.key])||0;
                     const hcKey=`${activeRegionalTab}_${d}_${c.key}`;
                     const hc=Number(regionalHcInputs[hcKey])||0;
                     const kpi=hc>0?Math.round(value/hc):0;
-                    rowsHtml+=`<tr class="border-b border-slate-100 hover:bg-slate-50"><td class="p-2 font-bold text-slate-700">${d}</td><td class="p-2 font-semibold">${c.label}</td><td class="p-2 text-right font-black">${value.toLocaleString()}</td><td class="p-2 text-center"><select onchange="handleHcChange('${activeRegionalTab}','${d}','${c.key}',this.value)" class="w-16 p-1 rounded border border-slate-300 bg-white text-center">${[0,.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(v=>`<option value="${v}" ${v===hc?'selected':''}>${v}</option>`).join('')}</select></td><td class="p-2 text-right font-black text-indigo-700">${kpi}</td></tr>`;
+                    rowsHtml+=`<tr class="border-b border-slate-100 hover:bg-slate-50 font-bold"><td class="p-2 font-black text-slate-800">${d}</td><td class="p-2 font-black text-slate-800">${c.label}</td><td class="p-2 text-right font-black">${value.toLocaleString()}</td><td class="p-2 text-center"><select onchange="handleHcChange('${activeRegionalTab}','${d}','${c.key}',this.value)" class="w-16 p-1 rounded border border-slate-300 bg-white text-center">${[0,.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(v=>`<option value="${v}" ${v===hc?'selected':''}>${v}</option>`).join('')}</select></td><td class="p-2 text-right font-black text-indigo-700">${kpi}</td></tr>`;
                 });
             });
-            const totalCategoryRows=categories.map(c=>`<tr class="border-b border-slate-100"><td class="p-2 font-semibold">${c.label}</td><td class="p-2 text-right font-black">${grand[c.key].toLocaleString()}</td></tr>`).join('');
+            const totalCategoryRows=categories.map(c=>`<tr class="border-b border-slate-100"><td class="p-2 font-black">${c.label}</td><td class="p-2 text-right font-black">${grand[c.key].toLocaleString()}</td></tr>`).join('');
+            const regionalTotalHc = totalHc;
+            const regionalTotalKpi = regionalTotalHc > 0 ? Math.round(totalCount / regionalTotalHc) : 0;
+            const regionalTotalRow = `<tr class="bg-indigo-50 border-t-2 border-indigo-300 text-slate-900 font-black"><td class="p-2" colspan="2">TOTAL</td><td class="p-2 text-right">${totalCount.toLocaleString()}</td><td class="p-2 text-center">${regionalTotalHc.toLocaleString()}</td><td class="p-2 text-right text-indigo-800">${regionalTotalKpi.toLocaleString()}</td></tr>`;
             const comparison=activeRegionalTab==='ALL'?`<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm"><h3 class="font-black text-slate-800 mb-3">Region Comparison</h3><div class="grid grid-cols-1 sm:grid-cols-3 gap-3">${regionCards}</div></div>`:'';
             container.innerHTML=`<div class="space-y-4">
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-3"><div class="bg-white p-4 rounded-xl border-t-4 border-indigo-600 shadow-sm"><div class="text-xs font-bold text-slate-500">TOTAL QTY</div><div class="text-2xl font-black text-indigo-800">${totalCount.toLocaleString()}</div></div><div class="bg-white p-4 rounded-xl border-t-4 border-amber-500 shadow-sm"><div class="text-xs font-bold text-slate-500">TOTAL HC</div><div class="text-2xl font-black text-amber-800">${totalHc.toLocaleString()}</div></div><div class="bg-white p-4 rounded-xl border-t-4 border-emerald-500 shadow-sm"><div class="text-xs font-bold text-slate-500">OVERALL KPI</div><div class="text-2xl font-black text-emerald-800">${overallKpi.toLocaleString()}</div></div></div>
                 ${comparison}
                 <div class="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3"><div class="flex flex-wrap justify-between items-center gap-2"><span class="px-3 py-2 rounded-lg text-xs font-black text-white ${badge}">${activeRegionalTab==='ALL'?'ALL REGION':activeRegionalTab} KPI BREAKDOWN</span><span class="text-xs text-slate-500">Daily category breakdown · No horizontal scrolling</span></div>
-                <div class="overflow-hidden rounded-xl border border-slate-200"><table class="w-full text-xs"><thead class="bg-slate-800 text-white"><tr><th class="p-2 text-left">Date</th><th class="p-2 text-left">Category</th><th class="p-2 text-right">Total QTY</th><th class="p-2 text-center">HC</th><th class="p-2 text-right">KPI</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
+                <div class="overflow-hidden rounded-xl border border-slate-200"><table class="w-full table-fixed text-[11px] sm:text-xs"><thead class="bg-slate-800 text-white"><tr><th class="p-2 text-left">Date</th><th class="p-2 text-left">Category</th><th class="p-2 text-right">Total QTY</th><th class="p-2 text-center">HC</th><th class="p-2 text-right">KPI</th></tr></thead><tbody>${rowsHtml}${sortedDates.length ? regionalTotalRow : ''}</tbody></table></div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div class="rounded-xl border border-slate-200 p-3"><h3 class="text-sm font-black mb-2">Category Summary</h3><table class="w-full text-xs"><thead><tr class="text-slate-500"><th class="p-2 text-left">Category</th><th class="p-2 text-right">Total</th></tr></thead><tbody>${totalCategoryRows}</tbody></table></div><div class="rounded-xl border border-slate-200 p-3"><h3 class="text-sm font-black mb-2">Overall Summary</h3><div class="text-3xl font-black text-indigo-800">${totalCount.toLocaleString()}</div><div class="text-xs text-slate-500">Combined JD quantity for selected region and date range</div><div class="mt-3 text-xs font-bold text-slate-600">${sortedDates.length} date(s) · ${activeRegionalMode==='monthly'?'Monthly':'Daily'} view</div></div></div></div></div>`;
         }
 
