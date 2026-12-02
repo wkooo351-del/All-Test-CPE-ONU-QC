@@ -929,6 +929,8 @@
                 { key: 'infra', label: 'Infra' },
                 { key: 'glue attach', label: 'Glue attach' },
                 { key: 'glue', label: 'Glue attach' },
+                { key: 'cpeupgrade', label: 'Cpeupgrade' },
+                { key: 'cpe upgrade', label: 'Cpeupgrade' }
             ];
             for (let item of group375) {
                 if (norm === item.key || norm.includes(item.key)) {
@@ -944,7 +946,6 @@
                 { key: 'cover change', label: 'Cover change' },
                 { key: 'cover changed', label: 'Cover change' },
                 { key: 'injector test', label: 'Injector Test' },
-                { key: 'injectortest', label: 'Injector Test' },
                 { key: 'injector', label: 'Injector Test' }
             ];
             for (let item of group04) {
@@ -963,12 +964,7 @@
                 { key: 'clean', label: 'Cleaning' },
                 { key: 'speed test', label: 'Speed Test' },
                 { key: 'speed', label: 'Speed Test' },
-                { key: 'lan', label: 'LAN' },
-                { key: 'cpeupgrade', label: 'Cpeupgrade' },
-                { key: 'cpe upgrade', label: 'Cpeupgrade' },
-                { key: 'exchange test', label: 'Exchange Test' },
-                { key: 'exchangetest', label: 'Exchange Test' },
-                { key: 'exchange', label: 'Exchange Test' }
+                { key: 'lan', label: 'LAN' }
             ];
             for (let item of group10) {
                 if (norm === item.key || norm.includes(item.key)) {
@@ -2292,7 +2288,16 @@
                 }
                 testDatesSet.add(postDate);
             });
-            availableQcDates = Array.from(testDatesSet).sort();
+            // In Monthly mode, do not show future calendar dates for the current month.
+            // Keep all historical dates when an earlier month is selected.
+            const localNow = new Date();
+            const todayIso = `${localNow.getFullYear()}-${String(localNow.getMonth() + 1).padStart(2, '0')}-${String(localNow.getDate()).padStart(2, '0')}`;
+            const currentMonthKey = formatMonthKeyFromDate(todayIso);
+            availableQcDates = Array.from(testDatesSet).filter(dt => {
+                if (activeQcTestMode !== 'monthly') return true;
+                const monthKey = formatMonthKeyFromDate(dt);
+                return !(selectedQcMonths.includes(currentMonthKey) && monthKey === currentMonthKey && dt > todayIso);
+            }).sort();
             selectedQcDates = selectedQcDates.filter(d => availableQcDates.includes(d));
             if (pendingDateSelections.qc === null) {
                 renderDateCheckboxList('qc', availableQcDates, selectedQcDates, 'All Dates');
@@ -2391,7 +2396,17 @@
                         regionRows.push(`<tr class="border-b border-slate-100 hover:bg-slate-50">${dateCell}<td class="p-2 font-black">${r}</td><td class="p-2 text-right font-black text-blue-700">${x.total.toLocaleString()}</td><td class="p-2 text-right text-emerald-700 font-bold">${x.pass.toLocaleString()}</td><td class="p-2 text-right text-rose-700 font-bold">${x.fail.toLocaleString()}</td><td class="p-2 text-center"><select onchange="handleQcTestHcChange('${r}','${dt}',this.value)" class="w-16 p-1 rounded border border-amber-300 bg-white text-center">${buildQcHcOptionsHtml(hc)}</select></td><td class="p-2 text-right font-black text-purple-700">${kpi}</td></tr>`);
                     });
                 });
-                const cards=['ENUO','HGAO','MDY'].map(r=>{const x=totals[r],k=x.hc>0?Math.round(x.total/x.hc):0;return `<div class="rounded-xl border border-slate-200 p-3 bg-white"><div class="text-xs font-black text-slate-500">${r}</div><div class="text-xl font-black text-blue-800">${x.total.toLocaleString()}</div><div class="text-[11px] text-slate-500">Pass ${x.pass} · Fail ${x.fail} · KPI ${k}</div></div>`;}).join('');
+                const regionCardStyles = {
+                    ENUO: 'border-blue-200 bg-blue-50',
+                    HGAO: 'border-emerald-200 bg-emerald-50',
+                    MDY: 'border-amber-200 bg-amber-50'
+                };
+                const regionTextStyles = {
+                    ENUO: 'text-blue-800',
+                    HGAO: 'text-emerald-800',
+                    MDY: 'text-amber-800'
+                };
+                const cards=['ENUO','HGAO','MDY'].map(r=>{const x=totals[r],k=x.hc>0?Math.round(x.total/x.hc):0;return `<div class="rounded-xl border p-3 shadow-sm ${regionCardStyles[r]}"><div class="text-xs font-black ${regionTextStyles[r]}">${r}</div><div class="text-xl font-black ${regionTextStyles[r]}">${x.total.toLocaleString()}</div><div class="text-[11px] font-semibold text-slate-600">Pass ${x.pass} · Fail ${x.fail} · KPI ${k}</div></div>`;}).join('');
                 const grandRegionTotals = Object.values(totals).reduce((a,x)=>({total:a.total+x.total,pass:a.pass+x.pass,fail:a.fail+x.fail,hc:a.hc+x.hc}),{total:0,pass:0,fail:0,hc:0});
                 const grandRegionKpi = grandRegionTotals.hc > 0 ? Math.round(grandRegionTotals.total / grandRegionTotals.hc) : 0;
                 const regionTotalRow = `<tr class="bg-slate-100 border-t-2 border-slate-300 font-black"><td class="p-2" colspan="2">TOTAL</td><td class="p-2 text-right text-blue-800">${grandRegionTotals.total.toLocaleString()}</td><td class="p-2 text-right text-emerald-700">${grandRegionTotals.pass.toLocaleString()}</td><td class="p-2 text-right text-rose-700">${grandRegionTotals.fail.toLocaleString()}</td><td class="p-2 text-center text-amber-800">${grandRegionTotals.hc.toLocaleString()}</td><td class="p-2 text-right text-purple-800">${grandRegionKpi.toLocaleString()}</td></tr>`;
