@@ -4747,7 +4747,7 @@
             auth: {
                 autoRefreshToken: true,
                 persistSession: true,
-                detectSessionInUrl: true,
+                detectSessionInUrl: false,
                 flowType: 'pkce'
             }
         });
@@ -4946,13 +4946,51 @@
                 }
             });
 
-            const { data: sessionData, error: sessionError } = await dashboardSupabase.auth.getSession();
+            
+            let recoveryCodeExchanged = false;
+            const authCode = callbackParams.get('code');
+
+            if (authCode) {
+                const { error: exchangeError } =
+                    await dashboardSupabase.auth.exchangeCodeForSession(authCode);
+
+                if (exchangeError) {
+                    showLoginScreen(
+                        'Password reset link is invalid or expired. Please request a new one.'
+                    );
+                    return;
+                }
+
+                recoveryCodeExchanged = true;
+
+                const cleanUrl = new URL(window.location.href);
+                cleanUrl.searchParams.delete('code');
+
+                window.history.replaceState(
+                    {},
+                    document.title,
+                    cleanUrl.pathname + cleanUrl.search + cleanUrl.hash
+                );
+            }
+
+            const { data: sessionData, error: sessionError } =
+                await dashboardSupabase.auth.getSession();
+
             if (sessionError) {
-                showLoginScreen('Unable to check login session. Please sign in again.');
+                showLoginScreen(
+                    'Unable to check login session. Please sign in again.'
+                );
                 return;
             }
-            const recoveryInUrl = /(?:^|[&#])type=recovery(?:&|$)/i.test(window.location.hash) || /[?&]type=recovery(?:&|$)/i.test(window.location.search);
-            if (recoveryInUrl && sessionData.session) {
+
+            const recoveryInUrl =
+                /(?:^|[&#])type=recovery(?:&|$)/i.test(window.location.hash) ||
+                /[?&]type=recovery(?:&|$)/i.test(window.location.search);
+
+            if (
+                (recoveryInUrl || recoveryCodeExchanged) &&
+                sessionData.session
+            ) {
                 showPasswordResetScreen();
             } else if (sessionData.session && sessionData.session.user) {
                 await activateDashboardForUser(sessionData.session.user);
