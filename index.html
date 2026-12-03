@@ -4883,7 +4883,7 @@
                 button.disabled = true;
                 button.textContent = 'Sending recovery email...';
                 const { error } = await dashboardSupabase.auth.resetPasswordForEmail(email, {
-                    redirectTo: 'https://wkooo351-del.github.io/All-Test-CPE-ONU-QC/'
+                    redirectTo: 'https://wkooo351-del.github.io/All-Test-CPE-ONU-QC/reset-password.html'
                 });
                 button.disabled = false;
                 button.textContent = 'Forgot password?';
