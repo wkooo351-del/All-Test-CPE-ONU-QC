@@ -4742,7 +4742,15 @@
         // Supabase Authentication: the publishable key is safe for browser use.
         const SUPABASE_URL = 'https://pvurrvsdzbvdqpwlyhiv.supabase.co';
         const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_sVHLE-wAeR-MEhO9d9-fcw_IzIK9TCO';
-        const dashboardSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+        // Explicit browser auth settings: preserve the session and process Supabase recovery callbacks.
+        const dashboardSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+            auth: {
+                autoRefreshToken: true,
+                persistSession: true,
+                detectSessionInUrl: true,
+                flowType: 'pkce'
+            }
+        });
         let dashboardAppStarted = false;
         let dashboardActiveUserId = null;
 
@@ -4836,6 +4844,14 @@
         }
 
         window.addEventListener('DOMContentLoaded', async () => {
+            // Surface callback errors (expired/invalid recovery links) without exposing tokens.
+            const callbackParams = new URLSearchParams(window.location.search);
+            const callbackHash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+            const callbackError = callbackParams.get('error_description') || callbackHash.get('error_description');
+            if (callbackError) {
+                showLoginError(decodeURIComponent(callbackError.replace(/\+/g, ' ')));
+            }
+
             document.getElementById('dashboard-login-form').addEventListener('submit', async (event) => {
                 event.preventDefault();
                 const button = document.getElementById('login-submit');
