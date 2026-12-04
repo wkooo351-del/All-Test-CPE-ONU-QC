@@ -65,7 +65,7 @@
                 <button id="master-btn-onu" onclick="switchMasterTab('section-onu', this)" class="px-3 py-1.5 text-xs font-bold rounded-md text-slate-200 hover:text-white transition">ONU QC</button>
                 <button id="master-btn-qc-test" onclick="switchMasterTab('section-qc-test', this)" class="px-3 py-1.5 text-xs font-bold rounded-md text-slate-200 hover:text-white transition">QC Test</button>
                 <button id="master-btn-rma" onclick="switchMasterTab('section-rma', this)" class="px-3 py-1.5 text-xs font-bold rounded-md text-slate-200 hover:text-white transition">RMA Repair</button>
-                <button id="master-btn-import" onclick="switchMasterTab('section-import', this)" class="px-3 py-1.5 text-xs font-bold rounded-md text-slate-200 hover:text-white transition">Import Files</button>
+                <button id="master-btn-import" onclick="switchMasterTab('section-import', this)" class="hidden px-3 py-1.5 text-xs font-bold rounded-md text-slate-200 hover:text-white transition">Import Files</button>
             </div>
             <div class="flex items-center gap-2 text-xs font-bold text-slate-300">
                 <span id="last-updated">Syncing...</span>
@@ -932,14 +932,23 @@
         }
 
         function switchMasterTab(sectionId, btn) {
+            const canUseImportTab = dashboardActiveRole === 'admin' && dashboardHcScope === 'ALL';
+            if (sectionId === 'section-import' && !canUseImportTab) return;
+
             document.querySelectorAll('.dashboard-section').forEach(el => el.classList.add('hidden'));
             document.getElementById(sectionId).classList.remove('hidden');
 
-            ['master-btn-1hc-jd-kpi', 'master-btn-inbound', 'master-btn-regional-kpi', 'master-btn-onu', 'master-btn-qc-test', 'master-btn-rma', 'master-btn-import'].forEach(id => {
+            ['master-btn-1hc-jd-kpi', 'master-btn-inbound', 'master-btn-regional-kpi', 'master-btn-onu', 'master-btn-qc-test', 'master-btn-rma'].forEach(id => {
                 let el = document.getElementById(id);
                 if (el) el.className = 'px-3 py-1.5 text-xs font-bold rounded-md text-slate-200 hover:text-white transition';
             });
-            btn.className = 'px-3 py-1.5 text-xs font-bold rounded-md bg-blue-600 text-white transition shadow';
+            const importButton = document.getElementById('master-btn-import');
+            if (importButton) {
+                importButton.className = canUseImportTab
+                    ? 'px-3 py-1.5 text-xs font-bold rounded-md text-slate-200 hover:text-white transition'
+                    : 'hidden px-3 py-1.5 text-xs font-bold rounded-md text-slate-200 hover:text-white transition';
+            }
+            if (btn) btn.className = 'px-3 py-1.5 text-xs font-bold rounded-md bg-blue-600 text-white transition shadow';
 
             if (sectionId === 'section-1hc-jd-kpi') {
                 loadAndRender1hcDailyJdKpi();
@@ -4763,6 +4772,7 @@
 
         let dashboardActiveRole = '';
         let dashboardHcScope = '';
+        let forcedPasswordChange = false;
 
         function normalizeHcRegion(region) {
             const value = String(region || '').trim().toUpperCase();
@@ -4896,7 +4906,17 @@
             document.querySelector('#login-overlay .mb-6 p').textContent = 'Create a new password for your account';
         }
 
+        function showFirstLoginPasswordScreen() {
+            forcedPasswordChange = true;
+            showPasswordResetScreen();
+            document.querySelector('#login-overlay .mb-6 p').textContent = 'First login: change your temporary password';
+            document.querySelector('#password-reset-form > p').textContent = 'For account security, set a new password before opening the dashboard.';
+            document.getElementById('reset-password-submit').textContent = 'Change Password';
+        }
+
         function showNormalLoginScreen() {
+            forcedPasswordChange = false;
+            document.getElementById('reset-password-submit').textContent = 'Save New Password';
             document.getElementById('password-reset-form').classList.add('hidden');
             document.getElementById('dashboard-login-form').classList.remove('hidden');
             document.querySelector('#login-overlay .mb-6 p').textContent = 'Please sign in to continue';
@@ -4911,7 +4931,7 @@
 
             const { data: roleRecord, error: roleError } = await dashboardSupabase
                 .from('dashboard_users')
-                .select('role, hc_scope')
+                .select('role, hc_scope, must_change_password')
                 .eq('user_id', user.id)
                 .single();
 
@@ -4924,6 +4944,14 @@
             }
 
             const role = String(roleRecord.role).toLowerCase();
+            if (roleRecord.must_change_password === true) {
+                dashboardActiveUserId = user.id;
+                dashboardActiveRole = role;
+                dashboardHcScope = role === 'admin' ? 'ALL' : normalizeHcRegion(roleRecord.hc_scope || '');
+                showFirstLoginPasswordScreen();
+                return;
+            }
+            forcedPasswordChange = false;
             dashboardActiveUserId = user.id;
             dashboardActiveRole = role;
             dashboardHcScope = role === 'admin' ? 'ALL' : normalizeHcRegion(roleRecord.hc_scope || '');
@@ -5041,6 +5069,18 @@
                     message.className = 'rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700';
                     return;
                 }
+                if (forcedPasswordChange) {
+                    const { data: securityRecord, error: securityError } = await dashboardSupabase
+                        .from('dashboard_users')
+                        .select('must_change_password')
+                        .eq('user_id', dashboardActiveUserId)
+                        .single();
+                    if (securityError || securityRecord?.must_change_password !== false) {
+                        message.textContent = 'Password changed, but the first-login security check is not complete. Please contact an Admin.';
+                        message.className = 'rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700';
+                        return;
+                    }
+                }
                 await dashboardSupabase.auth.signOut();
                 showNormalLoginScreen();
                 document.getElementById('new-password').value = '';
@@ -5052,11 +5092,15 @@
 
             dashboardSupabase.auth.onAuthStateChange((event, session) => {
                 if (event === 'PASSWORD_RECOVERY') {
+                    forcedPasswordChange = false;
                     showPasswordResetScreen();
                     return;
                 }
                 if (event === 'SIGNED_OUT' || !session) {
                     dashboardActiveUserId = null;
+                    dashboardActiveRole = '';
+                    dashboardHcScope = '';
+                    forcedPasswordChange = false;
                     dashboardAppStarted = false;
                     if (autoReloadTimerId) {
                         clearInterval(autoReloadTimerId);
