@@ -2072,8 +2072,10 @@
 
         function handleQcTestHcChange(regKey, dt, val) {
             let num = parseFloat(val);
-            qcTestHcInputs[`${regKey}_${dt}`] = isNaN(num) ? 0 : num;
+            const key = `${regKey}_${dt}`;
+            qcTestHcInputs[key] = isNaN(num) ? 0 : num;
             localStorage.setItem('qcTestHcInputs', JSON.stringify(qcTestHcInputs));
+            saveDashboardHc('qc', key, qcTestHcInputs[key], regKey);
             renderQcTestView();
         }
 
@@ -2404,7 +2406,7 @@
                         <td class="p-3 border border-slate-200 font-black text-emerald-700 bg-emerald-50/50">${passVal.toLocaleString()}</td>
                         <td class="p-3 border border-slate-200 font-black text-rose-700 bg-rose-50/50">${failVal.toLocaleString()}</td>
                         <td class="p-2 border border-slate-200 bg-amber-50/40">
-                            <select onchange="handleQcTestHcChange('${activeQcTestRegion}', '${dt}', this.value)" class="rma-hc-select w-[68px] h-7 px-2 text-center font-extrabold rounded-lg border border-amber-300 bg-white text-amber-950 shadow-2xs cursor-pointer hover:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500 text-xs">
+                            <select ${canEditHcRegion(activeQcTestRegion) ? '' : 'disabled'} onchange="handleQcTestHcChange('${activeQcTestRegion}', '${dt}', this.value)" class="rma-hc-select w-[68px] h-7 px-2 text-center font-extrabold rounded-lg border border-amber-300 bg-white text-amber-950 shadow-2xs cursor-pointer hover:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-500 text-xs">
                                 ${buildQcHcOptionsHtml(hcVal)}
                             </select>
                         </td>
@@ -2446,7 +2448,7 @@
                         const kpi=hc>0?Math.round(x.total/hc):0;
                         totals[r].total+=x.total; totals[r].pass+=x.pass; totals[r].fail+=x.fail; totals[r].hc+=hc;
                         const dateCell = r === 'ENUO' ? `<td rowspan="3" class="p-2 font-bold align-middle bg-slate-50 border-r border-slate-200">${dt}</td>` : '';
-                        regionRows.push(`<tr class="border-b border-slate-100 hover:bg-slate-50">${dateCell}<td class="p-2 font-black">${r}</td><td class="p-2 text-right font-black text-blue-700">${x.total.toLocaleString()}</td><td class="p-2 text-right text-emerald-700 font-bold">${x.pass.toLocaleString()}</td><td class="p-2 text-right text-rose-700 font-bold">${x.fail.toLocaleString()}</td><td class="p-2 text-center"><select onchange="handleQcTestHcChange('${r}','${dt}',this.value)" class="w-16 p-1 rounded border border-amber-300 bg-white text-center">${buildQcHcOptionsHtml(hc)}</select></td><td class="p-2 text-right font-black text-purple-700">${kpi}</td></tr>`);
+                        regionRows.push(`<tr class="border-b border-slate-100 hover:bg-slate-50">${dateCell}<td class="p-2 font-black">${r}</td><td class="p-2 text-right font-black text-blue-700">${x.total.toLocaleString()}</td><td class="p-2 text-right text-emerald-700 font-bold">${x.pass.toLocaleString()}</td><td class="p-2 text-right text-rose-700 font-bold">${x.fail.toLocaleString()}</td><td class="p-2 text-center"><select ${canEditHcRegion(r) ? '' : 'disabled'} onchange="handleQcTestHcChange('${r}','${dt}',this.value)" class="w-16 p-1 rounded border border-amber-300 bg-white text-center">${buildQcHcOptionsHtml(hc)}</select></td><td class="p-2 text-right font-black text-purple-700">${kpi}</td></tr>`);
                     });
                 });
                 const regionCardStyles = {
@@ -2734,8 +2736,10 @@
 
         function handleRmaHcChange(dt, region, val) {
             let parsed = parseFloat(val);
-            rmaHcInputs[`${dt}_${region}`] = isNaN(parsed) ? 0 : parsed;
+            const key = `${dt}_${region}`;
+            rmaHcInputs[key] = isNaN(parsed) ? 0 : parsed;
             localStorage.setItem('rmaHcInputs', JSON.stringify(rmaHcInputs));
+            saveDashboardHc('rma', key, rmaHcInputs[key], region);
             renderRmaRepairView();
         }
 
@@ -2916,7 +2920,7 @@
                     let myfoCellsHtml = hasMyfo ? `
                         <td class="p-3 border border-slate-200 font-black text-emerald-900 bg-emerald-50/40">${dObj.myfo}</td>
                         <td class="p-2 border border-slate-200 bg-emerald-50/20">
-                            <select onchange="handleRmaHcChange('${dt}', 'MYFO', this.value)" class="${hcSelectClass}">
+                            <select ${canEditHcRegion('MYFO') ? '' : 'disabled'} onchange="handleRmaHcChange('${dt}', 'MYFO', this.value)" class="${hcSelectClass}">
                                 ${buildRmaHcOptionsHtml(myfoHc)}
                             </select>
                         </td>
@@ -2930,7 +2934,7 @@
                             <td class="p-3 border border-slate-200 font-black text-slate-900">${dt}</td>
                             <td class="p-3 border border-slate-200 font-black text-blue-900 bg-blue-50/40">${dObj.enuo}</td>
                             <td class="p-2 border border-slate-200 bg-blue-50/20">
-                                <select onchange="handleRmaHcChange('${dt}', 'ENUO', this.value)" class="${hcSelectClass}">
+                                <select ${canEditHcRegion('ENUO') ? '' : 'disabled'} onchange="handleRmaHcChange('${dt}', 'ENUO', this.value)" class="${hcSelectClass}">
                                     ${buildRmaHcOptionsHtml(enuoHc)}
                                 </select>
                             </td>
@@ -2939,7 +2943,7 @@
                             <td class="p-3 border border-slate-200 font-black text-rose-600 bg-rose-50/40">${enuoFail}</td>
                             <td class="p-3 border border-slate-200 font-black text-amber-900 bg-amber-50/40">${dObj.hgao}</td>
                             <td class="p-2 border border-slate-200 bg-amber-50/20">
-                                <select onchange="handleRmaHcChange('${dt}', 'HGAO', this.value)" class="${hcSelectClass}">
+                                <select ${canEditHcRegion('HGAO') ? '' : 'disabled'} onchange="handleRmaHcChange('${dt}', 'HGAO', this.value)" class="${hcSelectClass}">
                                     ${buildRmaHcOptionsHtml(hgaoHc)}
                                 </select>
                             </td>
@@ -3259,6 +3263,7 @@
         }
 
         async function loadAllData() {
+            await loadDashboardHcFromCloud();
             let updatedEl = document.getElementById('last-updated');
             if (updatedEl) updatedEl.innerText = 'Syncing...';
 
@@ -3678,6 +3683,7 @@
             let key = `${region}_${dt}_${metricType}`;
             regionalHcInputs[key] = parseFloat(val) || 0;
             localStorage.setItem('regionalHcInputs', JSON.stringify(regionalHcInputs));
+            saveDashboardHc('regional', key, regionalHcInputs[key], region);
             renderRegionalKpiView();
         }
 
@@ -3685,6 +3691,7 @@
             let key = `inbound_${regName}_${dt}`;
             inboundDailyHcInputs[key] = parseFloat(val) || 0;
             localStorage.setItem('inboundDailyHcInputs', JSON.stringify(inboundDailyHcInputs));
+            saveDashboardHc('inbound', key, inboundDailyHcInputs[key], regName);
             renderInboundWeek(activeInboundWeek);
         }
 
@@ -3755,7 +3762,7 @@
                     const hcKey=`${activeRegionalTab}_${d}_${c.key}`;
                     const hc=Number(regionalHcInputs[hcKey])||0;
                     const kpi=hc>0?Math.round(value/hc):0;
-                    rowsHtml+=`<tr class="border-b border-slate-100 hover:bg-slate-50 font-bold"><td class="p-2 font-black text-slate-800">${d}</td><td class="p-2 font-black text-slate-800">${c.label}</td><td class="p-2 text-right font-black">${value.toLocaleString()}</td><td class="p-2 text-center"><select onchange="handleHcChange('${activeRegionalTab}','${d}','${c.key}',this.value)" class="w-16 p-1 rounded border border-slate-300 bg-white text-center">${[0,.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(v=>`<option value="${v}" ${v===hc?'selected':''}>${v}</option>`).join('')}</select></td><td class="p-2 text-right font-black text-indigo-700">${kpi}</td></tr>`;
+                    rowsHtml+=`<tr class="border-b border-slate-100 hover:bg-slate-50 font-bold"><td class="p-2 font-black text-slate-800">${d}</td><td class="p-2 font-black text-slate-800">${c.label}</td><td class="p-2 text-right font-black">${value.toLocaleString()}</td><td class="p-2 text-center"><select ${canEditHcRegion(activeRegionalTab) ? '' : 'disabled'} onchange="handleHcChange('${activeRegionalTab}','${d}','${c.key}',this.value)" class="w-16 p-1 rounded border border-slate-300 bg-white text-center">${[0,.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(v=>`<option value="${v}" ${v===hc?'selected':''}>${v}</option>`).join('')}</select></td><td class="p-2 text-right font-black text-indigo-700">${kpi}</td></tr>`;
                 });
             });
             const totalCategoryRows=categories.map(c=>`<tr class="border-b border-slate-100"><td class="p-2 font-black">${c.label}</td><td class="p-2 text-right font-black">${grand[c.key].toLocaleString()}</td></tr>`).join('');
@@ -4150,7 +4157,7 @@
                             ${cpeCellsHtml}
                             <td class="px-2 py-2 text-center border border-slate-200 font-black text-slate-950 bg-slate-50">${Math.round(dayObj.total).toLocaleString()}</td>
                             <td class="px-1.5 py-1.5 text-center border border-slate-200 bg-amber-50/40">
-                                <select onchange="handleInboundDailyHcChange('${reg}', '${dt}', this.value)" class="w-16 py-1 px-1 text-center text-[11px] font-black rounded border border-amber-400 bg-white text-slate-900 cursor-pointer focus:ring-2 focus:ring-blue-500">
+                                <select ${canEditHcRegion(reg) ? '' : 'disabled'} onchange="handleInboundDailyHcChange('${reg}', '${dt}', this.value)" class="w-16 py-1 px-1 text-center text-[11px] font-black rounded border border-amber-400 bg-white text-slate-900 cursor-pointer focus:ring-2 focus:ring-blue-500">
                                     ${optionsHtml}
                                 </select>
                             </td>
@@ -4754,6 +4761,117 @@
         let dashboardAppStarted = false;
         let dashboardActiveUserId = null;
 
+        let dashboardActiveRole = '';
+        let dashboardHcScope = '';
+
+        function normalizeHcRegion(region) {
+            const value = String(region || '').trim().toUpperCase();
+            return value === 'MDY' ? 'MYFO' : value;
+        }
+
+        function canEditHcRegion(region) {
+            const target = normalizeHcRegion(region);
+            if (dashboardActiveRole === 'admin' && dashboardHcScope === 'ALL') return true;
+            return dashboardActiveRole === 'hc_editor' && target !== 'ALL' && target === dashboardHcScope;
+        }
+
+        function getHcRegionFromKey(section, recordKey) {
+            const parts = String(recordKey || '').split('_');
+            if (section === 'inbound') return normalizeHcRegion(parts[1] || '');
+            if (section === 'rma') return normalizeHcRegion(parts[parts.length - 1] || '');
+            return normalizeHcRegion(parts[0] || '');
+        }
+
+        function applyDashboardHcRows(rows) {
+            (rows || []).forEach(row => {
+                const value = Number(row.hc_value) || 0;
+                if (row.section === 'regional') regionalHcInputs[row.record_key] = value;
+                else if (row.section === 'inbound') inboundDailyHcInputs[row.record_key] = value;
+                else if (row.section === 'qc') qcTestHcInputs[row.record_key] = value;
+                else if (row.section === 'rma') rmaHcInputs[row.record_key] = value;
+            });
+            localStorage.setItem('regionalHcInputs', JSON.stringify(regionalHcInputs));
+            localStorage.setItem('inboundDailyHcInputs', JSON.stringify(inboundDailyHcInputs));
+            localStorage.setItem('qcTestHcInputs', JSON.stringify(qcTestHcInputs));
+            localStorage.setItem('rmaHcInputs', JSON.stringify(rmaHcInputs));
+        }
+
+        async function loadDashboardHcFromCloud() {
+            try {
+                const { data: cloudRows, error } = await dashboardSupabase
+                    .from('dashboard_hc')
+                    .select('section, record_key, hc_value, region_code');
+                if (error) throw error;
+
+                const cloudKeys = new Set((cloudRows || []).map(row => `${row.section}|${row.record_key}`));
+                applyDashboardHcRows(cloudRows || []);
+
+                const migrationRows = [];
+                const localSets = [
+                    ['regional', regionalHcInputs],
+                    ['inbound', inboundDailyHcInputs],
+                    ['qc', qcTestHcInputs],
+                    ['rma', rmaHcInputs]
+                ];
+                localSets.forEach(([section, values]) => {
+                    Object.entries(values || {}).forEach(([recordKey, value]) => {
+                        const id = `${section}|${recordKey}`;
+                        const region = getHcRegionFromKey(section, recordKey);
+                        if (!cloudKeys.has(id) && canEditHcRegion(region)) {
+                            migrationRows.push({
+                                section,
+                                record_key: recordKey,
+                                region_code: region,
+                                hc_value: Number(value) || 0,
+                                updated_by: dashboardActiveUserId,
+                                updated_at: new Date().toISOString()
+                            });
+                        }
+                    });
+                });
+
+                if (migrationRows.length) {
+                    const { error: migrationError } = await dashboardSupabase
+                        .from('dashboard_hc')
+                        .upsert(migrationRows, {
+                            onConflict: 'section,record_key',
+                            ignoreDuplicates: true
+                        });
+                    if (migrationError) console.error('HC local migration failed:', migrationError);
+                }
+
+                if (migrationRows.length) {
+                    const { data: refreshedRows, error: refreshError } = await dashboardSupabase
+                        .from('dashboard_hc')
+                        .select('section, record_key, hc_value, region_code');
+                    if (refreshError) throw refreshError;
+                    applyDashboardHcRows(refreshedRows || []);
+                }
+            } catch (error) {
+                console.error('HC cloud load failed:', error);
+            }
+        }
+
+        async function saveDashboardHc(section, recordKey, value, region) {
+            const regionCode = normalizeHcRegion(region);
+            if (!dashboardActiveUserId || !canEditHcRegion(regionCode)) return;
+            const { error } = await dashboardSupabase
+                .from('dashboard_hc')
+                .upsert({
+                    section,
+                    record_key: recordKey,
+                    region_code: regionCode,
+                    hc_value: Number(value) || 0,
+                    updated_by: dashboardActiveUserId,
+                    updated_at: new Date().toISOString()
+                }, { onConflict: 'section,record_key' });
+            if (error) {
+                console.error('HC cloud save failed:', error);
+                alert('HC ကို Cloud မှာ သိမ်းလို့မရသေးပါ။ Internet / Permission ကို စစ်ဆေးပေးပါ။');
+            }
+        }
+
+
         function showLoginError(message) {
             const el = document.getElementById('login-error');
             el.textContent = message;
@@ -4793,11 +4911,11 @@
 
             const { data: roleRecord, error: roleError } = await dashboardSupabase
                 .from('dashboard_users')
-                .select('role')
+                .select('role, hc_scope')
                 .eq('user_id', user.id)
                 .single();
 
-            if (roleError || !roleRecord || !['admin', 'viewer'].includes(String(roleRecord.role || '').toLowerCase())) {
+            if (roleError || !roleRecord || !['admin', 'viewer', 'hc_editor'].includes(String(roleRecord.role || '').toLowerCase())) {
                 await dashboardSupabase.auth.signOut();
                 dashboardActiveUserId = null;
                 dashboardAppStarted = false;
@@ -4807,6 +4925,8 @@
 
             const role = String(roleRecord.role).toLowerCase();
             dashboardActiveUserId = user.id;
+            dashboardActiveRole = role;
+            dashboardHcScope = role === 'admin' ? 'ALL' : normalizeHcRegion(roleRecord.hc_scope || '');
             document.getElementById('user-role-badge').textContent = role;
             const importButton = document.getElementById('master-btn-import');
             const importSection = document.getElementById('section-import');
