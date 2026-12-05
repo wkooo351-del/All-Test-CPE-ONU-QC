@@ -16,6 +16,41 @@
             -ms-overflow-style: none;
             scrollbar-width: none;
         }
+
+        /* Stronger typography and clear table grid for the added RMA charts and Staff KPI view */
+        #section-staff-kpi h2, #section-staff-kpi h3,
+        #section-rma #rma-breakdown-container h3 {
+            font-weight: 900 !important;
+        }
+        #section-staff-kpi table {
+            border-collapse: collapse;
+            border: 1px solid #94a3b8;
+        }
+        #section-staff-kpi table th,
+        #section-staff-kpi table td {
+            border: 1px solid #94a3b8;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+        #section-staff-kpi input[type="date"] { font-weight: 900; color: #0f172a; }
+        #section-staff-kpi td:first-child { font-weight: 900; }
+        #section-staff-kpi table thead th {
+            font-weight: 900;
+            border-color: #64748b;
+        }
+        #section-rma #rma-breakdown-container table {
+            border-collapse: collapse;
+            border: 1px solid #94a3b8;
+        }
+        #section-rma #rma-breakdown-container table th,
+        #section-rma #rma-breakdown-container table td {
+            border: 1px solid #cbd5e1;
+            font-weight: 700;
+        }
+        #section-rma #rma-breakdown-container table thead th {
+            font-weight: 900;
+            border-color: #64748b;
+        }
     </style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen">
@@ -145,32 +180,40 @@
             <div id="jdkpi-attendance-container" class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4"></div>
         </div>
 
-        <!-- SECTION: Staff KPI (uses the same JD / Qty parser as 1HC Daily JD & KPI) -->
+        <!-- SECTION: Staff KPI Review Dashboard -->
         <div id="section-staff-kpi" class="dashboard-section hidden space-y-6">
-            <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+            <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-300 shadow-sm space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div><h2 class="text-lg font-black text-slate-900">Staff KPI Performance</h2><p class="text-xs text-slate-500 mt-1">Calculation logic is shared with 1HC Daily JD &amp; KPI.</p></div>
+                    <div><h2 class="text-lg font-black text-slate-900">Staff Performance Review</h2><p class="text-xs font-semibold text-slate-600 mt-1">Uses the same Final KPI calculation as 1 HC Daily JD &amp; KPI.</p></div>
                     <div class="flex flex-wrap items-center gap-2">
-                        <select id="staff-kpi-region" onchange="updateStaffKpiFilters()" class="px-3 py-2 text-xs font-bold rounded-lg border border-slate-300 bg-white"><option value="ALL">All Region</option><option value="ENUO">ENUO</option><option value="HGAO">HGAO</option><option value="MYFO">MYFO</option></select>
-                        <select id="staff-kpi-mode" onchange="updateStaffKpiFilters()" class="px-3 py-2 text-xs font-bold rounded-lg border border-slate-300 bg-white"><option value="daily">Daily</option><option value="monthly">Monthly</option></select>
+                        <select id="staff-kpi-region" onchange="updateStaffKpiFilters()" class="px-3 py-2 text-xs font-bold rounded-lg border border-slate-300 bg-white"><option value="ALL">All Region</option><option value="ENUO">ENUO</option><option value="HGAO">HGAO</option><option value="MYFO">MYFO</option><option value="YGN">YGN</option></select>
                         <select id="staff-kpi-month" onchange="updateStaffKpiFilters()" class="px-3 py-2 text-xs font-bold rounded-lg border border-slate-300 bg-white"><option value="ALL">All Months</option></select>
-                        <select id="staff-kpi-date" onchange="renderStaffKpiView()" class="px-3 py-2 text-xs font-bold rounded-lg border border-slate-300 bg-white"><option value="ALL">All Dates</option></select>
+                        <label class="text-xs font-black text-slate-700">From <input type="date" id="staff-kpi-from" onchange="renderStaffKpiView()" class="ml-1 px-2 py-2 text-xs font-bold rounded-lg border border-slate-300"></label>
+                        <label class="text-xs font-black text-slate-700">To <input type="date" id="staff-kpi-to" onchange="renderStaffKpiView()" class="ml-1 px-2 py-2 text-xs font-bold rounded-lg border border-slate-300"></label>
                     </div>
                 </div>
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    <div class="rounded-xl border border-blue-100 bg-blue-50 p-3"><p class="text-[11px] font-black uppercase text-blue-700">Total Staff</p><p id="staff-kpi-total-staff" class="text-2xl font-black text-blue-900 mt-1">0</p></div>
-                    <div class="rounded-xl border border-emerald-100 bg-emerald-50 p-3"><p class="text-[11px] font-black uppercase text-emerald-700">Meet KPI</p><p id="staff-kpi-meet" class="text-2xl font-black text-emerald-900 mt-1">0</p></div>
-                    <div class="rounded-xl border border-rose-100 bg-rose-50 p-3"><p class="text-[11px] font-black uppercase text-rose-700">Below KPI</p><p id="staff-kpi-below" class="text-2xl font-black text-rose-900 mt-1">0</p></div>
-                    <div class="rounded-xl border border-violet-100 bg-violet-50 p-3"><p class="text-[11px] font-black uppercase text-violet-700">Average Daily KPI</p><p id="staff-kpi-average" class="text-2xl font-black text-violet-900 mt-1">0</p></div>
+                    <div class="rounded-xl border border-blue-200 bg-blue-50 p-3"><p class="text-[11px] font-black uppercase text-blue-800">Total Staff</p><p id="staff-kpi-total-staff" class="text-2xl font-black text-blue-950 mt-1">0</p></div>
+                    <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3"><p class="text-[11px] font-black uppercase text-emerald-800">Meet KPI</p><p id="staff-kpi-meet" class="text-2xl font-black text-emerald-950 mt-1">0</p></div>
+                    <div class="rounded-xl border border-rose-200 bg-rose-50 p-3"><p class="text-[11px] font-black uppercase text-rose-800">Below KPI</p><p id="staff-kpi-below" class="text-2xl font-black text-rose-950 mt-1">0</p></div>
+                    <div class="rounded-xl border border-violet-200 bg-violet-50 p-3"><p class="text-[11px] font-black uppercase text-violet-800">Average Daily KPI</p><p id="staff-kpi-average" class="text-2xl font-black text-violet-950 mt-1">0</p></div>
                 </div>
             </div>
             <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm"><h3 class="text-sm font-black text-slate-900 mb-3">KPI Points Trend</h3><div class="h-72"><canvas id="staff-kpi-trend-chart"></canvas></div></div>
-                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm"><h3 class="text-sm font-black text-slate-900 mb-3">Staff Performance Ranking</h3><div class="h-72"><canvas id="staff-kpi-ranking-chart"></canvas></div></div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-300 shadow-sm"><h3 class="text-sm font-black text-slate-900 mb-3">KPI Point Trend</h3><div class="h-72"><canvas id="staff-kpi-trend-chart"></canvas></div></div>
+                <div class="bg-white p-4 rounded-2xl border border-slate-300 shadow-sm"><h3 class="text-sm font-black text-slate-900 mb-3">Staff Performance Ranking <span class="text-[10px] font-bold text-slate-500">(Total KPI)</span></h3><div class="h-72"><canvas id="staff-kpi-ranking-chart"></canvas></div></div>
             </div>
-            <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-sm font-black text-slate-900">Staff KPI Details</h3><span class="text-[11px] font-bold text-slate-500">Target: 150 KPI / active day</span></div>
-                <div class="overflow-x-auto rounded-xl border border-slate-200"><table class="w-full text-xs text-left"><thead class="bg-slate-800 text-white"><tr><th class="p-3">Rank</th><th class="p-3">Staff</th><th class="p-3 text-right">Active Days</th><th class="p-3 text-right">JD Entries</th><th class="p-3 text-right">Qty / Units</th><th class="p-3 text-right">Total KPI</th><th class="p-3 text-right">Avg Daily KPI</th><th class="p-3 text-right">Achievement</th><th class="p-3 text-center">Status</th></tr></thead><tbody id="staff-kpi-table-body"><tr><td colspan="9" class="p-6 text-center text-slate-400">Waiting for KPI data...</td></tr></tbody></table></div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-300 shadow-sm space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-sm font-black text-slate-900">Staff Performance Ranking Details</h3><span class="text-[11px] font-bold text-slate-600">Rank is based on total Final KPI in selected period.</span></div>
+                <div class="overflow-x-auto rounded-xl border border-slate-400"><table class="w-full text-xs text-left"><thead class="bg-slate-800 text-white"><tr><th class="p-3">Rank</th><th class="p-3">Staff</th><th class="p-3 text-right">Active Days</th><th class="p-3 text-right">JD Entries</th><th class="p-3 text-right">Total Units</th><th class="p-3 text-right">Total KPI</th><th class="p-3 text-right">Avg Daily KPI</th><th class="p-3 text-right">Achievement</th><th class="p-3 text-center">Status</th></tr></thead><tbody id="staff-kpi-table-body"><tr><td colspan="9" class="p-6 text-center text-slate-500">Waiting for KPI data...</td></tr></tbody></table></div>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-300 shadow-sm space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-sm font-black text-slate-900">Monthly Performance Comparison</h3><span class="text-[11px] font-bold text-slate-600">Total Final KPI by staff and month</span></div>
+                <div class="overflow-x-auto rounded-xl border border-slate-400"><table class="w-full text-xs text-left"><thead id="staff-kpi-monthly-head" class="bg-slate-800 text-white"></thead><tbody id="staff-kpi-monthly-body"></tbody></table></div>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-slate-300 shadow-sm space-y-3">
+                <div class="flex flex-wrap items-center gap-3"><h3 class="text-sm font-black text-slate-900">Individual Performance Review</h3><select id="staff-kpi-person" onchange="renderStaffKpiIndividual()" class="px-3 py-2 text-xs font-bold rounded-lg border border-slate-300 bg-white"><option value="">Select Staff</option></select><span class="text-[11px] font-bold text-slate-600">Daily KPI changes and recorded leave status</span></div>
+                <div class="overflow-x-auto rounded-xl border border-slate-400"><table class="w-full text-xs text-left"><thead class="bg-slate-800 text-white"><tr><th class="p-3">Date</th><th class="p-3 text-right">Final KPI</th><th class="p-3 text-right">Change vs Previous Workday</th><th class="p-3 text-center">Attendance</th></tr></thead><tbody id="staff-kpi-individual-body"><tr><td colspan="4" class="p-6 text-center text-slate-500">Select a staff member to view details.</td></tr></tbody></table></div>
             </div>
         </div>
 
@@ -3353,26 +3396,24 @@
 
         function updateStaffKpiFilters() {
             const regionEl = document.getElementById('staff-kpi-region');
-            const modeEl = document.getElementById('staff-kpi-mode');
             const monthEl = document.getElementById('staff-kpi-month');
-            const dateEl = document.getElementById('staff-kpi-date');
             if (regionEl) activeStaffKpiRegion = regionEl.value;
-            if (modeEl) activeStaffKpiMode = modeEl.value;
             if (monthEl) activeStaffKpiMonth = monthEl.value;
-            if (dateEl && activeStaffKpiMode === 'monthly') { dateEl.value = 'ALL'; dateEl.disabled = true; }
-            else if (dateEl) dateEl.disabled = false;
+            const fromEl = document.getElementById('staff-kpi-from');
+            const toEl = document.getElementById('staff-kpi-to');
+            if (fromEl) fromEl.value = '';
+            if (toEl) toEl.value = '';
             renderStaffKpiView();
         }
 
         function renderStaffKpiView() {
             const rows = buildCanonicalJdKpiItems('ALL');
             const regionEl = document.getElementById('staff-kpi-region');
-            const modeEl = document.getElementById('staff-kpi-mode');
             const monthEl = document.getElementById('staff-kpi-month');
-            const dateEl = document.getElementById('staff-kpi-date');
-            if (!monthEl || !dateEl) return;
+            const fromEl = document.getElementById('staff-kpi-from');
+            const toEl = document.getElementById('staff-kpi-to');
+            if (!monthEl || !fromEl || !toEl) return;
             if (regionEl) activeStaffKpiRegion = regionEl.value;
-            if (modeEl) activeStaffKpiMode = modeEl.value;
 
             const regionRows = rows.filter(item => {
                 const rawRegion = item.regionRaw || '';
@@ -3380,7 +3421,6 @@
                 item.region = region;
                 return activeStaffKpiRegion === 'ALL' || region === activeStaffKpiRegion;
             });
-
             const monthKeys = Array.from(new Set(regionRows.map(x => x.monthKey).filter(Boolean))).sort((a,b) => {
                 const [ma,ya]=a.split("'"); const [mb,yb]=b.split("'");
                 return (`20${ya}-${String(MONTH_SHORT_NAMES.indexOf(ma)+1).padStart(2,'0')}`).localeCompare(`20${yb}-${String(MONTH_SHORT_NAMES.indexOf(mb)+1).padStart(2,'0')}`);
@@ -3391,29 +3431,21 @@
             monthEl.value = activeStaffKpiMonth;
 
             const monthRows = regionRows.filter(x => activeStaffKpiMonth === 'ALL' || x.monthKey === activeStaffKpiMonth);
-            const dateKeys = Array.from(new Set(monthRows.map(x => x.date))).sort(compareJdKpiDates);
-            const previousDate = activeStaffKpiDate;
-            dateEl.innerHTML = `<option value="ALL">All Dates</option>` + dateKeys.map(d => `<option value="${d}">${d}</option>`).join('');
-            activeStaffKpiDate = activeStaffKpiMode === 'monthly' ? 'ALL' : (dateKeys.includes(previousDate) ? previousDate : 'ALL');
-            dateEl.value = activeStaffKpiDate;
-            dateEl.disabled = activeStaffKpiMode === 'monthly';
-
-            const filtered = monthRows.filter(x => activeStaffKpiMode === 'monthly' || activeStaffKpiDate === 'ALL' || x.date === activeStaffKpiDate);
+            const dateRows = monthRows.filter(x => (!fromEl.value || x.date >= fromEl.value) && (!toEl.value || x.date <= toEl.value));
             const staffMap = {};
-            filtered.forEach(item => {
-                if (!staffMap[item.employee]) staffMap[item.employee] = { name:item.employee, totalKpi:0, totalUnits:0, jdEntries:0, dates:new Set() };
-                staffMap[item.employee].jdEntries += 1;
-                staffMap[item.employee].totalKpi += item.kpiPoints;
-                staffMap[item.employee].totalUnits += item.units;
-                staffMap[item.employee].dates.add(item.date);
+            dateRows.forEach(item => {
+                if (!staffMap[item.employee]) staffMap[item.employee] = { name:item.employee, totalKpi:0, totalUnits:0, jdEntries:0, dates:new Set(), daily:{} };
+                const st = staffMap[item.employee];
+                st.jdEntries += 1; st.totalKpi += item.kpiPoints; st.totalUnits += item.units; st.dates.add(item.date);
+                st.daily[item.date] = (st.daily[item.date] || 0) + item.kpiPoints;
             });
             const summaries = Object.values(staffMap).map(st => {
                 st.activeDays = st.dates.size;
-                st.score = activeStaffKpiMode === 'daily' && activeStaffKpiDate !== 'ALL' ? st.totalKpi : (st.activeDays ? st.totalKpi / st.activeDays : 0);
+                st.score = st.activeDays ? st.totalKpi / st.activeDays : 0;
                 st.achievement = DAILY_TARGET > 0 ? st.score / DAILY_TARGET * 100 : 0;
                 st.meet = Math.round(st.score) >= DAILY_TARGET;
                 return st;
-            }).sort((a,b) => b.score-a.score || a.name.localeCompare(b.name));
+            }).sort((a,b) => b.totalKpi-a.totalKpi || a.name.localeCompare(b.name));
 
             const meet = summaries.filter(x=>x.meet).length;
             const avg = summaries.length ? summaries.reduce((a,x)=>a+x.score,0)/summaries.length : 0;
@@ -3422,23 +3454,52 @@
             document.getElementById('staff-kpi-below').textContent = summaries.length-meet;
             document.getElementById('staff-kpi-average').textContent = formatKpiScore(avg);
             const tbody = document.getElementById('staff-kpi-table-body');
-            tbody.innerHTML = summaries.length ? summaries.map((st,i)=>`<tr class="border-t border-slate-100 hover:bg-slate-50"><td class="p-3 font-black">${i+1}</td><td class="p-3 font-bold">${st.name}</td><td class="p-3 text-right">${st.activeDays}</td><td class="p-3 text-right">${st.jdEntries}</td><td class="p-3 text-right">${formatUnitScore(st.totalUnits)}</td><td class="p-3 text-right font-black">${formatKpiScore(st.totalKpi)}</td><td class="p-3 text-right font-black">${formatKpiScore(st.score)}</td><td class="p-3 text-right">${st.achievement.toFixed(1)}%</td><td class="p-3 text-center"><span class="px-2 py-1 rounded-full text-[10px] font-black ${st.meet?'bg-emerald-100 text-emerald-800':'bg-rose-100 text-rose-800'}">${st.meet?'MEET':'BELOW'}</span></td></tr>`).join('') : `<tr><td colspan="9" class="p-6 text-center text-slate-400">No staff KPI data for selected filters.</td></tr>`;
+            tbody.innerHTML = summaries.length ? summaries.map((st,i)=>`<tr class="hover:bg-blue-50"><td class="p-3 font-black">${i+1}</td><td class="p-3 font-black">${st.name}</td><td class="p-3 text-right font-bold">${st.activeDays}</td><td class="p-3 text-right font-bold">${st.jdEntries}</td><td class="p-3 text-right font-bold">${formatUnitScore(st.totalUnits)}</td><td class="p-3 text-right font-black">${formatKpiScore(st.totalKpi)}</td><td class="p-3 text-right font-black">${formatKpiScore(st.score)}</td><td class="p-3 text-right font-bold">${st.achievement.toFixed(1)}%</td><td class="p-3 text-center"><span class="px-2 py-1 rounded-full text-[10px] font-black ${st.meet?'bg-emerald-100 text-emerald-800':'bg-rose-100 text-rose-800'}">${st.meet?'MEET':'BELOW'}</span></td></tr>`).join('') : `<tr><td colspan="9" class="p-6 text-center font-bold text-slate-500">No staff KPI data for selected filters.</td></tr>`;
 
             const trendMap = {};
-            filtered.forEach(item => {
-                const key = activeStaffKpiMode === 'monthly' ? item.monthKey : item.date;
-                if (!trendMap[key]) trendMap[key] = {kpi:0, units:0};
-                trendMap[key].kpi += item.kpiPoints;
-                trendMap[key].units += item.units;
-            });
-            const trendKeys = Object.keys(trendMap).sort((a,b)=>activeStaffKpiMode==='monthly' ? a.localeCompare(b) : compareJdKpiDates(a,b));
+            dateRows.forEach(item => { if (!trendMap[item.date]) trendMap[item.date]=0; trendMap[item.date]+=item.kpiPoints; });
+            const trendKeys = Object.keys(trendMap).sort(compareJdKpiDates);
             const trendCanvas = document.getElementById('staff-kpi-trend-chart');
             if (staffKpiTrendChartInstance) staffKpiTrendChartInstance.destroy();
-            if (trendCanvas && typeof Chart !== 'undefined') staffKpiTrendChartInstance = new Chart(trendCanvas, {type:'bar',data:{labels:trendKeys,datasets:[{label:'KPI Points',data:trendKeys.map(k=>trendMap[k].kpi),backgroundColor:'#2563eb',borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},scales:{y:{beginAtZero:true}}}});
+            if (trendCanvas && typeof Chart !== 'undefined') staffKpiTrendChartInstance = new Chart(trendCanvas, {type:'bar',data:{labels:trendKeys,datasets:[{label:'Total Final KPI',data:trendKeys.map(k=>trendMap[k]),backgroundColor:'#2563eb',borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},scales:{y:{beginAtZero:true}}}});
 
             const rankCanvas = document.getElementById('staff-kpi-ranking-chart');
             if (staffKpiRankingChartInstance) staffKpiRankingChartInstance.destroy();
-            if (rankCanvas && typeof Chart !== 'undefined') staffKpiRankingChartInstance = new Chart(rankCanvas, {type:'bar',data:{labels:summaries.map(x=>x.name),datasets:[{label:'Avg Daily KPI',data:summaries.map(x=>x.score),backgroundColor:summaries.map(x=>x.meet?'#10b981':'#f43f5e'),borderRadius:4}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{beginAtZero:true}}}});
+            if (rankCanvas && typeof Chart !== 'undefined') staffKpiRankingChartInstance = new Chart(rankCanvas, {type:'bar',data:{labels:summaries.map(x=>x.name),datasets:[{label:'Total Final KPI',data:summaries.map(x=>x.totalKpi),backgroundColor:'#0f766e',borderRadius:4}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{beginAtZero:true}}}});
+
+            // Monthly comparison is built from the same canonical KPI rows and the same region filter.
+            const allStaffNames = Array.from(new Set(regionRows.map(x=>x.employee))).sort();
+            const monthlyHead = document.getElementById('staff-kpi-monthly-head');
+            const monthlyBody = document.getElementById('staff-kpi-monthly-body');
+            if (monthlyHead && monthlyBody) {
+                monthlyHead.innerHTML = `<tr><th class="p-3">Staff</th>${monthKeys.map(m=>`<th class="p-3 text-right">${m}</th>`).join('')}<th class="p-3 text-right">Total KPI</th></tr>`;
+                monthlyBody.innerHTML = allStaffNames.length ? allStaffNames.map(name=>{
+                    let total=0; const cells=monthKeys.map(m=>{const v=regionRows.filter(x=>x.employee===name&&x.monthKey===m).reduce((a,x)=>a+x.kpiPoints,0);total+=v;return `<td class="p-3 text-right font-bold">${formatKpiScore(v)}</td>`;}).join('');
+                    return `<tr class="hover:bg-blue-50"><td class="p-3 font-black">${name}</td>${cells}<td class="p-3 text-right font-black">${formatKpiScore(total)}</td></tr>`;
+                }).join('') : `<tr><td colspan="${monthKeys.length+2}" class="p-5 text-center font-bold text-slate-500">No monthly data.</td></tr>`;
+            }
+            const personEl=document.getElementById('staff-kpi-person');
+            if(personEl){const old=personEl.value;personEl.innerHTML=`<option value="">Select Staff</option>`+allStaffNames.map(n=>`<option value="${n.replace(/"/g,'&quot;')}">${n}</option>`).join('');if(allStaffNames.includes(old))personEl.value=old;else personEl.value='';}
+            renderStaffKpiIndividual();
+        }
+
+        function renderStaffKpiIndividual() {
+            const personEl=document.getElementById('staff-kpi-person');
+            const body=document.getElementById('staff-kpi-individual-body');
+            if(!personEl||!body)return;
+            const name=personEl.value;
+            if(!name){body.innerHTML='<tr><td colspan="4" class="p-6 text-center font-bold text-slate-500">Select a staff member to view details.</td></tr>';return;}
+            const from=(document.getElementById('staff-kpi-from')||{}).value||'';
+            const to=(document.getElementById('staff-kpi-to')||{}).value||'';
+            const month=(document.getElementById('staff-kpi-month')||{}).value||'ALL';
+            const rows=buildCanonicalJdKpiItems('ALL').filter(x=>x.employee===name&&(month==='ALL'||x.monthKey===month)&&(!from||x.date>=from)&&(!to||x.date<=to));
+            const daily={}; rows.forEach(x=>daily[x.date]=(daily[x.date]||0)+x.kpiPoints);
+            // Attendance/leave is shown only where the attendance sheet explicitly records it.
+            const attendanceMap={};
+            Object.values(staffGroupedDataByMonth||{}).forEach(group=>{if(group&&group[name]&&group[name].dates)Object.entries(group[name].dates).forEach(([d,v])=>{attendanceMap[d]=v.attendance||'Present';});});
+            const dates=Array.from(new Set([...Object.keys(daily),...Object.keys(attendanceMap).filter(d=>(!month||month==='ALL'||formatMonthKeyFromDate(d)===month)&&(!from||d>=from)&&(!to||d<=to))])).sort(compareJdKpiDates);
+            let previous=null;
+            body.innerHTML=dates.length?dates.map(d=>{const status=attendanceMap[d]||'No attendance record';const hasKpi=Object.prototype.hasOwnProperty.call(daily,d);const val=daily[d]||0;const delta=hasKpi&&previous!==null?val-previous:null;if(hasKpi)previous=val;const change=delta===null?'—':`${delta>0?'↑':delta<0?'↓':'→'} ${Math.abs(delta).toFixed(1)}`;return `<tr class="hover:bg-blue-50"><td class="p-3 font-black">${d}</td><td class="p-3 text-right font-black">${hasKpi?formatKpiScore(val):'—'}</td><td class="p-3 text-right font-black ${delta>0?'text-emerald-700':delta<0?'text-rose-700':'text-slate-700'}">${change}</td><td class="p-3 text-center font-bold">${status}</td></tr>`;}).join(''):`<tr><td colspan="4" class="p-6 text-center font-bold text-slate-500">No KPI history for selected staff and period.</td></tr>`;
         }
 
         async function loadAndRenderRmaRepairTab() {
@@ -3561,9 +3622,10 @@
                     staffMap[name] = { dates: {} };
                 }
                 if (!staffMap[name].dates[dateStr]) {
-                    staffMap[name].dates[dateStr] = { timeVal: timeVal, kpi: 0 };
+                    staffMap[name].dates[dateStr] = { timeVal: timeVal, kpi: 0, attendance: jd === 'leave' ? 'Leave' : 'Present' };
                 }
                 staffMap[name].dates[dateStr].timeVal = Math.min(staffMap[name].dates[dateStr].timeVal, timeVal);
+                if (jd !== 'leave') staffMap[name].dates[dateStr].attendance = 'Present';
                 if (jd !== "leave") {
                     staffMap[name].dates[dateStr].kpi += addedValue;
                 }
