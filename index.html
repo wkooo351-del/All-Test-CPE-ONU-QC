@@ -16,12 +16,6 @@
             -ms-overflow-style: none;
             scrollbar-width: none;
         }
-        .date-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
-        .date-calendar-day { min-height:32px; border-radius:8px; font-size:11px; font-weight:800; }
-        .date-calendar-day:disabled { color:#cbd5e1; background:#f8fafc; cursor:not-allowed; }
-        .date-calendar-day.is-available { color:#334155; background:#f1f5f9; }
-        .date-calendar-day.is-available:hover { background:#dbeafe; color:#1d4ed8; }
-        .date-calendar-day.is-selected { color:#fff; background:#2563eb; box-shadow:0 1px 3px rgba(37,99,235,.25); }
     </style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen">
@@ -195,14 +189,12 @@
                             </div>
                         </div>
                     </div>
-                    <div class="relative flex flex-wrap items-center gap-1.5" id="regional-date-picker-wrapper">
-                        <label class="flex items-center gap-1 text-[11px] font-black text-slate-700">From <input type="date" id="regional-date-from" class="px-2 py-1.5 text-xs font-bold rounded-lg bg-white text-slate-900 border border-slate-300" /></label>
-                        <label class="flex items-center gap-1 text-[11px] font-black text-slate-700">To <input type="date" id="regional-date-to" class="px-2 py-1.5 text-xs font-bold rounded-lg bg-white text-slate-900 border border-slate-300" /></label>
-                        <button type="button" onclick="applyRegionalDateRange()" class="px-3 py-1.5 text-xs font-extrabold rounded-xl bg-blue-600 text-white border border-blue-700 hover:bg-blue-700 cursor-pointer">Apply</button>
+                    <div class="relative flex items-center gap-1.5" id="regional-date-picker-wrapper">
                         <button type="button" onclick="toggleDateDropdown('regional-date-dropdown', event)" id="regional-date-btn" class="px-3 py-1.5 text-xs font-extrabold rounded-xl bg-slate-50 text-slate-900 border border-slate-300 hover:bg-slate-100 cursor-pointer flex items-center gap-1.5">
-                            <span id="regional-date-label">All Dates</span><span class="text-[10px]">▼</span>
+                            <span id="regional-date-label">All Dates</span>
+                            <span class="text-[10px]">▼</span>
                         </button>
-                        <button type="button" onclick="clearDateFilter('regional'); clearRegionalDateRangeInputs();" class="px-2.5 py-1.5 text-xs font-extrabold rounded-xl bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 cursor-pointer transition">Clear Filters</button>
+                        <button type="button" onclick="clearDateFilter('regional')" class="px-2.5 py-1.5 text-xs font-extrabold rounded-xl bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 cursor-pointer transition">Clear Filters</button>
                         <div id="regional-date-dropdown" class="hidden absolute right-0 top-full mt-1.5 w-64 bg-white rounded-xl shadow-xl border border-slate-200 z-50 p-2 space-y-1.5">
                             <div class="flex justify-between items-center px-2 py-1 border-b border-slate-100 text-[11px] font-black">
                                 <button type="button" onclick="selectAllDates('regional', true)" class="text-blue-600 hover:underline cursor-pointer">Select All</button>
@@ -232,7 +224,7 @@
                         <select id="onu-month-select" onchange="switchOnuMonth(this.value)" class="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-white text-slate-900 border border-slate-300 cursor-pointer">
                             <option value="Dec'26" selected>Dec'26</option>
                         </select>
-                        <input type="date" id="onu-date-select" aria-label="ONU QC date" onchange="switchOnuDate(this.value)" class="px-3 py-1.5 rounded-lg text-xs font-extrabold font-bold bg-white text-slate-900 border border-slate-300 cursor-pointer hidden">
+                        <select id="onu-date-select" onchange="switchOnuDate(this.value)" class="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-white text-slate-900 border border-slate-300 cursor-pointer hidden"><option value="">Latest Date</option></select>
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5">
                         <button onclick="switchOnuRegion('All Region', this)" class="onu-region-btn px-3 py-1.5 text-xs font-bold rounded-xl bg-indigo-600 text-white shadow transition">All Region</button>
@@ -602,7 +594,6 @@
         let availableRegionalMonths = [];
         let pendingRegionalMonths = null;
         let selectedRegionalDates = [];
-        let regionalDateRangeActive = false;
         let availableRegionalDates = [];
         let regionalRawRowsCache = { ENUO: null, HGAO: null, MYFO: null };
         let regionalHcInputs = JSON.parse(localStorage.getItem('regionalHcInputs') || '{}');
@@ -648,7 +639,6 @@
             jdkpi: null,
             attendance: null
         };
-        let dateCalendarViewMonths = {};
 
         function getMonthState(scope) {
             if (scope === 'regional') return { available: availableRegionalMonths, selected: selectedRegionalMonths, pending: pendingRegionalMonths };
@@ -773,7 +763,6 @@
                 : [...getSelectedDatesForScope(scope)];
 
             setSelectedDatesForScope(scope, applied);
-            if (scope === 'regional') regionalDateRangeActive = false;
             pendingDateSelections[scope] = null;
 
             let dd = document.getElementById(`${scope}-date-dropdown`);
@@ -866,70 +855,23 @@
             let optsEl = document.getElementById(`${scope}-date-options`);
             if (!optsEl) return;
 
-            const uniqueDates = Array.from(new Set((datesArr || []).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d))))).sort();
-            if (!uniqueDates.length) {
-                optsEl.innerHTML = `<div class="py-3 px-2 text-xs text-slate-400 text-center">No dates available</div>`;
+            if (!datesArr || datesArr.length === 0) {
+                optsEl.innerHTML = `<div class="py-2 px-2 text-xs text-slate-400">No dates available</div>`;
                 updateDatePickerButtonLabel(scope, defaultText);
                 return;
             }
 
-            const selected = Array.isArray(checkedArr) ? checkedArr : [];
-            const anchorDate = selected.length ? selected[selected.length - 1] : uniqueDates[uniqueDates.length - 1];
-            if (!dateCalendarViewMonths[scope]) dateCalendarViewMonths[scope] = anchorDate.slice(0, 7);
-            let [year, month] = dateCalendarViewMonths[scope].split('-').map(Number);
-            if (!year || !month) { year = Number(anchorDate.slice(0,4)); month = Number(anchorDate.slice(5,7)); }
-            const monthKey = `${year}-${String(month).padStart(2,'0')}`;
-            const availableSet = new Set(uniqueDates);
-            const monthLabel = new Date(year, month - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-            const firstDay = (new Date(year, month - 1, 1).getDay() + 6) % 7;
-            const daysInMonth = new Date(year, month, 0).getDate();
-            const cells = [];
-            for (let i = 0; i < firstDay; i++) cells.push('<span></span>');
-            for (let day = 1; day <= daysInMonth; day++) {
-                const iso = `${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
-                const available = availableSet.has(iso);
-                const isSelected = selected.includes(iso);
-                cells.push(`<button type="button" ${available ? `onclick="toggleCalendarDate('${scope}','${iso}')"` : 'disabled'} class="date-calendar-day ${isSelected ? 'is-selected' : available ? 'is-available' : ''}" title="${available ? iso : 'No data for this date'}">${day}</button>`);
-            }
-
-            optsEl.innerHTML = `
-                <div class="flex items-center justify-between gap-2 px-1 pb-2">
-                    <button type="button" onclick="changeDateCalendarMonth('${scope}',-1)" class="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-700 font-black hover:bg-slate-100" aria-label="Previous month">‹</button>
-                    <div class="text-xs font-black text-slate-800">${monthLabel}</div>
-                    <button type="button" onclick="changeDateCalendarMonth('${scope}',1)" class="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-700 font-black hover:bg-slate-100" aria-label="Next month">›</button>
-                </div>
-                <div class="date-calendar-grid mb-1 text-center text-[10px] font-black text-slate-400">
-                    ${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x => `<span class="py-1">${x}</span>`).join('')}
-                </div>
-                <div class="date-calendar-grid">${cells.join('')}</div>
-                <div class="mt-2 flex items-center justify-between border-t border-slate-100 pt-2 px-1">
-                    <span class="text-[10px] font-bold text-slate-500">${selected.length ? `${selected.length} date(s) selected` : 'No date selected = All Dates'}</span>
-                    <span class="text-[10px] font-bold text-blue-700">Blue = Selected</span>
-                </div>`;
+            optsEl.innerHTML = datesArr.map(dt => {
+                let checked = (checkedArr || []).includes(dt) ? 'checked' : '';
+                return `
+                    <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-100 cursor-pointer text-xs font-bold text-slate-800 select-none">
+                        <input type="checkbox" value="${dt}" ${checked} onchange="onDateCheckboxChange('${scope}', this.value, this.checked)" class="w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer">
+                        <span>${dt}</span>
+                    </label>
+                `;
+            }).join('');
 
             updateDatePickerButtonLabel(scope, defaultText);
-        }
-
-        function changeDateCalendarMonth(scope, offset) {
-            const available = getAvailableDatesForScope(scope) || [];
-            const selected = pendingDateSelections[scope] !== null ? pendingDateSelections[scope] : getSelectedDatesForScope(scope);
-            const anchor = (selected && selected.length ? selected[selected.length - 1] : available[available.length - 1]) || new Date().toISOString().slice(0,10);
-            const current = dateCalendarViewMonths[scope] || anchor.slice(0,7);
-            let [y,m] = current.split('-').map(Number);
-            const next = new Date(y, m - 1 + offset, 1);
-            dateCalendarViewMonths[scope] = `${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}`;
-            renderDateCheckboxList(scope, available, selected || [], scope === 'staff' ? 'All Dates (Summary)' : 'All Dates');
-        }
-
-        function toggleCalendarDate(scope, dateVal) {
-            const current = pendingDateSelections[scope] !== null
-                ? [...pendingDateSelections[scope]]
-                : [...getSelectedDatesForScope(scope)];
-            const next = current.includes(dateVal) ? current.filter(d => d !== dateVal) : [...current, dateVal];
-            next.sort();
-            pendingDateSelections[scope] = next;
-            dateCalendarViewMonths[scope] = dateVal.slice(0,7);
-            renderDateCheckboxList(scope, getAvailableDatesForScope(scope), next, scope === 'staff' ? 'All Dates (Summary)' : 'All Dates');
         }
 
         function onDateCheckboxChange(scope, dateVal, isChecked) {
@@ -955,7 +897,6 @@
 
         function clearDateFilter(scope) {
             setSelectedDatesForScope(scope, []);
-            if (scope === 'regional') regionalDateRangeActive = false;
             pendingDateSelections[scope] = null;
             let dd = document.getElementById(`${scope}-date-dropdown`);
             if (dd) dd.classList.add('hidden');
@@ -3639,26 +3580,6 @@
             }
         }
 
-        function applyRegionalDateRange() {
-            const from = document.getElementById('regional-date-from')?.value || '';
-            const to = document.getElementById('regional-date-to')?.value || '';
-            if (from && to && from > to) {
-                alert('From Date must be earlier than or equal to To Date.');
-                return;
-            }
-            selectedRegionalDates = availableRegionalDates.filter(d => (!from || d >= from) && (!to || d <= to));
-            regionalDateRangeActive = true;
-            pendingDateSelections.regional = null;
-            updateDatePickerButtonLabel('regional', 'All Dates');
-            renderRegionalKpiView();
-        }
-
-        function clearRegionalDateRangeInputs() {
-            const from = document.getElementById('regional-date-from');
-            const to = document.getElementById('regional-date-to');
-            if (from) from.value = '';
-            if (to) to.value = '';
-        }
 
         function isValidRegionalMac(macRaw) {
             let cleanMac = String(macRaw || '').trim();
@@ -3845,7 +3766,7 @@
             let dates = new Set();
             Object.values(perRegion).forEach(map=>Object.keys(map).forEach(d=>dates.add(d)));
             let sortedDates=Array.from(dates).filter(d=>activeRegionalMode!=='monthly'||selectedRegionalMonths.length===0||selectedRegionalMonths.includes(formatMonthKeyFromDate(d))).sort();
-            if (regionalDateRangeActive || selectedRegionalDates.length) sortedDates=sortedDates.filter(d=>selectedRegionalDates.includes(d));
+            if (selectedRegionalDates.length) sortedDates=sortedDates.filter(d=>selectedRegionalDates.includes(d));
             const totalsByRegion={};
             regions.forEach(r=>totalsByRegion[r]=empty());
             const combined={};
