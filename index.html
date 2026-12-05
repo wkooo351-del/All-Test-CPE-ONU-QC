@@ -5104,9 +5104,6 @@
                             ? 'Parse & Stage YGN KPI / RMA (Test Only)'
                             : 'Parse & Stage MDY KPI (Test Only)';
                         stageButton.onclick = () => stageRegionalWorkbook(inputId, batchId);
-                    } else if (inputId === 'import-qc-file') {
-                        stageButton.textContent = 'Parse & Stage QC Sheets (Test Only)';
-                        stageButton.onclick = () => stageQcWorkbook(inputId, batchId);
                     } else {
                         stageButton.textContent = 'Upload saved. Staging for this file type is not enabled yet.';
                         stageButton.disabled = true;
@@ -5116,6 +5113,68 @@
             } catch (error) {
                 const message = String(error && (error.message || error.error_description) || error || 'Unknown error');
                 setStatus(`Supabase Upload Error: ${message}`, true);
+            }
+        }
+
+        // One-time staging for the already-uploaded Inbound batch (Dec 26 only).
+        // Team KPI and Attendance is intentionally excluded from this import.
+        async function stageInboundWorkbook(inputId, batchId) {
+            const input = document.getElementById(inputId);
+            const status = document.getElementById(`import-upload-status-${inputId}`);
+            const setStatus = (message, isError = false) => {
+                if (!status) return;
+                status.className = `mt-2 text-xs font-bold ${isError ? 'text-rose-700' : 'text-slate-700'}`;
+                status.textContent = message;
+            };
+            if (inputId !== 'import-inbound-file') return setStatus('Unsupported Inbound source.', true);
+            const file = input && input.files && input.files[0];
+            if (!file) return setStatus('Daily Inbound KPI 2026.xlsx ကို ပြန်ရွေးပေးပါ။', true);
+            if (dashboardActiveRole !== 'admin' || dashboardHcScope !== 'ALL') {
+                return setStatus('Admin (ALL) permission is required for staging import.', true);
+            }
+            if (!window.XLSX) return setStatus('Excel preview library could not be loaded. Reload the dashboard.', true);
+            const stageButton = status && status.parentElement && status.parentElement.querySelector('[data-inbound-stage-button]');
+            if (stageButton) stageButton.disabled = true;
+            setStatus('Dec 26 Inbound sheet ကို ဖတ်ပြီး staging ပြင်ဆင်နေပါတယ်…');
+            try {
+                const buffer = await file.arrayBuffer();
+                const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
+                const sheetName = workbook.SheetNames.find(name => normalizeImportHeader(name) === 'dec 26');
+                if (!sheetName) throw new Error('Dec 26 sheet ကို မတွေ့ပါ။ Team KPI and Attendance ကို မတင်ပါ။');
+                const matrix = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '', raw: false });
+                const headerInfo = findImportHeaderRow(matrix);
+                const headers = (headerInfo.headers || []).map(h => String(h ?? '').trim());
+                const requiredHeaders = ['date', 'regional', 'service type', 'cpe type', 'daily kpi', 'mac address'];
+                const normalized = headers.map(normalizeImportHeader);
+                const missing = requiredHeaders.filter(token => !normalized.some(h => h === token || h.includes(token)));
+                if (missing.length) throw new Error(`Dec 26 header validation failed. Missing: ${missing.join(', ')}`);
+                const dataEntries = matrix.map((row, matrixIndex) => ({ row, matrixIndex }))
+                    .filter(entry => entry.matrixIndex > headerInfo.index && (entry.row || []).some(cell => String(cell ?? '').trim() !== ''));
+                if (!dataEntries.length) throw new Error('Dec 26 sheet တွင် data rows မတွေ့ပါ။');
+                const pending = dataEntries.map(entry => ({
+                    batch_id: batchId,
+                    sheet_name: sheetName,
+                    record_type: 'inbound',
+                    row_number: entry.matrixIndex + 1,
+                    headers,
+                    row_data: headers.map((_, col) => String((entry.row || [])[col] ?? ''))
+                }));
+                const chunkSize = 250;
+                let attempted = 0;
+                for (let i = 0; i < pending.length; i += chunkSize) {
+                    const chunk = pending.slice(i, i + chunkSize);
+                    const { error } = await dashboardSupabase
+                        .from('dashboard_import_rows')
+                        .upsert(chunk, { onConflict: 'batch_id,sheet_name,row_number', ignoreDuplicates: true });
+                    if (error) throw error;
+                    attempted += chunk.length;
+                    setStatus(`Inbound Staging… ${attempted.toLocaleString()} / ${pending.length.toLocaleString()} rows`);
+                }
+                setStatus(`Inbound staging complete. Dec 26: ${attempted.toLocaleString()} rows. Team KPI and Attendance was excluded. Blank cells and source rows were preserved. Live Dashboard data was not changed.`);
+            } catch (error) {
+                const message = String(error && (error.message || error.error_description) || error || 'Unknown error');
+                setStatus(`Inbound Staging Error: ${message}. If some chunks were saved, retry with the same batch; existing row numbers are skipped.`, true);
+                if (stageButton) stageButton.disabled = false;
             }
         }
 
@@ -5209,83 +5268,6 @@
             }
         }
 
-        // QC staging: preserves source order, blank cells, repeated IDs and exact duplicate rows.
-        // Empty QC sheets are validated and retained in the original private workbook; only data rows
-        // are inserted into dashboard_import_rows (there are no row records for an empty sheet).
-        async function stageQcWorkbook(inputId, batchId) {
-            const input = document.getElementById(inputId);
-            const status = document.getElementById(`import-upload-status-${inputId}`);
-            const setStatus = (message, isError = false) => {
-                if (!status) return;
-                status.className = `mt-2 text-xs font-bold ${isError ? 'text-rose-700' : 'text-slate-700'}`;
-                status.textContent = message;
-            };
-            const file = input && input.files && input.files[0];
-            if (!file) return setStatus('QC Excel file ကို ပြန်ရွေးပေးပါ။', true);
-            if (dashboardActiveRole !== 'admin' || dashboardHcScope !== 'ALL') {
-                return setStatus('Admin (ALL) permission is required for QC staging import.', true);
-            }
-            if (!window.XLSX) return setStatus('Excel preview library could not be loaded. Reload the dashboard.', true);
-
-            const stageButton = status && status.nextElementSibling;
-            if (stageButton && stageButton.tagName === 'BUTTON') stageButton.disabled = true;
-            setStatus('QC workbook ကို ပြန်ဖတ်ပြီး staging rows ပြင်ဆင်နေပါတယ်…');
-            try {
-                const expectedSheets = ['First Test', 'Second Test', 'Exchange'];
-                const requiredHeaders = ['time', 'onu serial', 'overall status', 'rx power', 'tx power'];
-                const buffer = await file.arrayBuffer();
-                const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
-                const pending = [];
-                const sheetSummary = [];
-
-                for (const sheetName of expectedSheets) {
-                    if (!workbook.SheetNames.includes(sheetName)) {
-                        throw new Error(`QC sheet not found: ${sheetName}. Expected First Test, Second Test and Exchange.`);
-                    }
-                    const matrix = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '', raw: false });
-                    const headerInfo = findImportHeaderRow(matrix);
-                    const headers = (headerInfo.headers || []).map(h => String(h ?? '').trim());
-                    const normalized = headers.map(normalizeImportHeader);
-                    const missing = requiredHeaders.filter(token => !normalized.some(h => h === token));
-                    if (headers.filter(Boolean).length !== 29 || missing.length) {
-                        throw new Error(`${sheetName}: QC header validation failed. Expected 29 columns including Time, ONU Serial, Overall Status, Rx Power and Tx Power.`);
-                    }
-                    const dataEntries = matrix.map((row, matrixIndex) => ({ row, matrixIndex }))
-                        .filter(entry => entry.matrixIndex > headerInfo.index && (entry.row || []).some(cell => String(cell ?? '').trim() !== ''));
-                    for (const entry of dataEntries) {
-                        const row = entry.row || [];
-                        pending.push({
-                            batch_id: batchId,
-                            sheet_name: sheetName,
-                            record_type: 'qc',
-                            row_number: entry.matrixIndex + 1,
-                            headers,
-                            row_data: headers.map((_, col) => String(row[col] ?? ''))
-                        });
-                    }
-                    sheetSummary.push(`${sheetName}: ${dataEntries.length.toLocaleString()} rows`);
-                }
-                if (!pending.length) throw new Error('QC workbook has no data rows to stage.');
-
-                const chunkSize = 250;
-                let attempted = 0;
-                for (let i = 0; i < pending.length; i += chunkSize) {
-                    const chunk = pending.slice(i, i + chunkSize);
-                    const { error } = await dashboardSupabase
-                        .from('dashboard_import_rows')
-                        .upsert(chunk, { onConflict: 'batch_id,sheet_name,row_number', ignoreDuplicates: true });
-                    if (error) throw error;
-                    attempted += chunk.length;
-                    setStatus(`QC Staging… ${attempted.toLocaleString()} / ${pending.length.toLocaleString()} rows`);
-                }
-                setStatus(`QC staging complete. ${sheetSummary.join(' · ')} · Total staged: ${attempted.toLocaleString()} rows. Blank cells and all source rows were preserved; empty sheets have no data rows. Live Dashboard data was not changed.`);
-            } catch (error) {
-                const message = String(error && (error.message || error.error_description) || error || 'Unknown error');
-                setStatus(`QC Staging Error: ${message}. If some chunks were saved, retry with the same batch; existing row numbers are skipped.`, true);
-                if (stageButton && stageButton.tagName === 'BUTTON') stageButton.disabled = false;
-            }
-        }
-
         async function previewImportWorkbook(input) {
             const output = document.getElementById('import-preview-results');
             if (!output) return;
@@ -5353,7 +5335,8 @@
                 }
                 if (kind === 'inbound' && detectedProfileCount < 2) workbookWarnings.push('Daily Inbound and Team Attendance header groups were not both detected. Please check the workbook sheets and header names.');
                 if (kind === 'qc' && detectedProfileCount < 1) workbookWarnings.push('Expected QC headers were not detected. Please check the selected workbook.');
-                output.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><div class="flex flex-wrap items-center justify-between gap-2"><div><div class="text-sm font-black text-slate-900">${escapeImportHtml(file.name)}</div><div class="text-[11px] text-slate-500">${(file.size/1024).toFixed(1)} KB · ${workbook.SheetNames.length} sheet(s) · Local Preview</div></div><span class="rounded-full bg-blue-100 text-blue-800 px-3 py-1 text-[10px] font-black">PREVIEW COMPLETE</span></div><button type="button" onclick="uploadImportWorkbook('${input.id}')" class="mt-3 rounded-lg bg-blue-700 hover:bg-blue-800 text-white px-4 py-2 text-xs font-black">Upload Original Excel to Supabase (Test)</button><div id="import-upload-status-${input.id}" class="mt-2 text-xs text-slate-600">Preview သေချာစစ်ပြီးမှ Upload ကိုနှိပ်ပါ။</div></div>${workbookWarnings.map(w=>`<div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800">${escapeImportHtml(w)}</div>`).join('')}<div class="space-y-3">${sheetCards.join('')}</div>`;
+                const inboundStageButton = kind === 'inbound' ? `<button type="button" data-inbound-stage-button onclick="stageInboundWorkbook('${input.id}', '6df2e2b5-e8a9-4734-bef4-335e7e4f1474')" class="mt-3 ml-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 text-xs font-black">Stage Dec 26 Only (Existing Batch)</button><div class="mt-1 text-[10px] font-bold text-amber-700">Uses existing Batch ID 6df2e2b5-e8a9-4734-bef4-335e7e4f1474. Do not upload the original again. Team KPI and Attendance is excluded.</div>` : '';
+                output.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><div class="flex flex-wrap items-center justify-between gap-2"><div><div class="text-sm font-black text-slate-900">${escapeImportHtml(file.name)}</div><div class="text-[11px] text-slate-500">${(file.size/1024).toFixed(1)} KB · ${workbook.SheetNames.length} sheet(s) · Local Preview</div></div><span class="rounded-full bg-blue-100 text-blue-800 px-3 py-1 text-[10px] font-black">PREVIEW COMPLETE</span></div><button type="button" onclick="uploadImportWorkbook('${input.id}')" class="mt-3 rounded-lg bg-blue-700 hover:bg-blue-800 text-white px-4 py-2 text-xs font-black">Upload Original Excel to Supabase (Test)</button>${inboundStageButton}<div id="import-upload-status-${input.id}" class="mt-2 text-xs text-slate-600">Preview သေချာစစ်ပြီးမှ Upload ကိုနှိပ်ပါ။</div></div>${workbookWarnings.map(w=>`<div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800">${escapeImportHtml(w)}</div>`).join('')}<div class="space-y-3">${sheetCards.join('')}</div>`;
             } catch (error) {
                 output.innerHTML = `<div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-700">Could not read this workbook: ${String(error && error.message || error)}</div>`;
             }
