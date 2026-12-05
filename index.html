@@ -702,10 +702,10 @@
             const id = scope === 'regional' ? 'regional-month-dropdown' : scope === 'jdkpi' ? 'jdkpi-month-dropdown' : scope === 'rma' ? 'rma-month-dropdown' : 'qc-month-dropdown';
             document.getElementById(id)?.classList.add('hidden');
             renderMonthCheckboxList(scope);
-            if (scope === 'regional') { activeRegionalMonth = 'ALL'; renderRegionalKpiView(); }
+            if (scope === 'regional') { selectedRegionalDates = []; pendingDateSelections.regional = null; activeRegionalMonth = 'ALL'; renderRegionalKpiView(); }
             else if (scope === 'jdkpi') { selectedJdKpiDates = []; pendingDateSelections.jdkpi = null; render1hcDailyJdKpiView(); }
             else if (scope === 'rma') { selectedRmaDates = []; pendingDateSelections.rma = null; renderRmaRepairView(); }
-            else { activeQcTestMonth = 'ALL'; renderQcTestView(); }
+            else { selectedQcDates = []; pendingDateSelections.qc = null; activeQcTestMonth = 'ALL'; renderQcTestView(); }
         }
 
         document.addEventListener('click', function(e) {
@@ -2160,12 +2160,26 @@
             return rowMatchesRegionalTab(row, regKey) || new RegExp(`\\b${regKey}\\b`).test(fullText);
         }
 
+        function getQcPassFailStatus(row) {
+            // Some YGN source rows contain a separate 'Status' column that is blank,
+            // while the actual Use/RMA result is stored in 'Issue Type'. Prefer the
+            // first non-empty result so a blank Status cell cannot hide Pass/Fail.
+            const candidates = [
+                ['USE/ RMA', 'USE/RMA', 'USE / RMA'],
+                ['Status', 'Result'],
+                ['Issue Type'],
+                ['Issue Type QC']
+            ];
+            for (const names of candidates) {
+                const value = String(getVal(row, names, -1) ?? '').trim();
+                if (value) return value.toUpperCase();
+            }
+            return '';
+        }
+
         function isQcColKRma(row) {
-            let colKVal = String(getVal(row, ['USE/ RMA', 'USE/RMA', 'USE / RMA', 'Status', 'Result'], 10) || '').trim().toUpperCase();
-            if (!colKVal) return false;
-            if (colKVal.includes('RMA') || colKVal.includes('FAIL')) return true;
-            if (colKVal.includes('USE') || colKVal.includes('PASS')) return false;
-            return false;
+            const colKVal = getQcPassFailStatus(row);
+            return colKVal.includes('RMA') || colKVal.includes('FAIL');
         }
 
         function getInboundFallbackQtyForDate(prevDt, regKey) {
@@ -2250,14 +2264,7 @@
             });
 
             availableQcMonths = sortedQcMonths;
-            // In QC Test Monthly mode, default the month scope to the current
-            // calendar month when no month has been selected. This prevents
-            // prior-month test dates from appearing in the Date filter.
-            if (activeQcTestMode === 'monthly' && selectedQcMonths.length === 0) {
-                const nowForQcMonth = new Date();
-                const currentQcMonth = `${MONTH_SHORT_NAMES[nowForQcMonth.getMonth()]}'${String(nowForQcMonth.getFullYear()).slice(-2)}`;
-                if (availableQcMonths.includes(currentQcMonth)) selectedQcMonths = [currentQcMonth];
-            }
+            // Match 1 HC KPI: month selection controls available dates in both Daily and Monthly modes.
             selectedQcMonths = selectedQcMonths.filter(m => availableQcMonths.includes(m));
             renderMonthCheckboxList('qc');
             updateQcTestModeButtonsUI();
@@ -2265,7 +2272,7 @@
             let monthScopedRows = allRows.filter(row => {
                 let dt = parseLocalDate(getVal(row, ['Date'], 0));
                 if (!dt || !/^\d{4}-\d{2}-\d{2}$/.test(dt)) return false;
-                if (activeQcTestMode === 'monthly' && selectedQcMonths.length > 0) return selectedQcMonths.includes(formatMonthKeyFromDate(dt));
+                if (selectedQcMonths.length > 0) return selectedQcMonths.includes(formatMonthKeyFromDate(dt));
                 return true;
             });
 
@@ -2334,7 +2341,7 @@
                                 testByDate[dt] = { total: 0, pass: 0, fail: 0 };
                             }
                             testByDate[dt].total += testQty;
-                            let qcStatus = String(getVal(row, ['USE/ RMA', 'USE/RMA', 'USE / RMA', 'Status', 'Result'], 10) || '').trim().toUpperCase();
+                            let qcStatus = getQcPassFailStatus(row);
                             if (qcStatus.includes('RMA') || qcStatus.includes('FAIL')) testByDate[dt].fail += testQty;
                             else if (qcStatus.includes('USE') || qcStatus.includes('PASS')) testByDate[dt].pass += testQty;
                         }
@@ -2357,7 +2364,7 @@
                                 };
                             }
                             regionTestByDate[dt][rKey].total += testQty;
-                            let qcStatus = String(getVal(row, ['USE/ RMA', 'USE/RMA', 'USE / RMA', 'Status', 'Result'], 10) || '').trim().toUpperCase();
+                            let qcStatus = getQcPassFailStatus(row);
                             if (qcStatus.includes('RMA') || qcStatus.includes('FAIL')) regionTestByDate[dt][rKey].fail += testQty;
                             else if (qcStatus.includes('USE') || qcStatus.includes('PASS')) regionTestByDate[dt][rKey].pass += testQty;
                         }
@@ -2369,27 +2376,18 @@
             // important when source activity exists on Nov 30 but no QC test row
             // exists on Dec 1 yet: the Dec 1 inbound must still be visible.
             Object.keys(inboundByDate).forEach(postDate => {
-                if (activeQcTestMode === 'monthly' && selectedQcMonths.length > 0 && !selectedQcMonths.includes(formatMonthKeyFromDate(postDate))) return;
+                if (selectedQcMonths.length > 0 && !selectedQcMonths.includes(formatMonthKeyFromDate(postDate))) return;
                 if (activeQcTestRegion !== 'ALL') {
                     const rInbound = regionInboundByDate[postDate] || {};
                     if (!(Number(rInbound[activeQcTestRegion]) > 0)) return;
                 }
                 testDatesSet.add(postDate);
             });
-            // In Monthly mode, do not show future calendar dates for the current month.
-            // Keep all historical dates when an earlier month is selected.
-            const localNow = new Date();
-            const todayIso = `${localNow.getFullYear()}-${String(localNow.getMonth() + 1).padStart(2, '0')}-${String(localNow.getDate()).padStart(2, '0')}`;
-            const currentMonthKey = formatMonthKeyFromDate(todayIso);
-            availableQcDates = Array.from(testDatesSet).filter(dt => {
-                if (activeQcTestMode !== 'monthly') return true;
-                const monthKey = formatMonthKeyFromDate(dt);
-                // In Monthly mode, show only dates belonging to the selected month(s).
-                // Prior-month source activity is still carried into the next month's
-                // QC Inbound posting date by the inboundByDate calculation above.
-                if (selectedQcMonths.length > 0 && !selectedQcMonths.includes(monthKey)) return false;
-                return !(selectedQcMonths.includes(currentMonthKey) && monthKey === currentMonthKey && dt > todayIso);
-            }).sort();
+            // Match 1 HC KPI: list only dates present in the selected month(s),
+            // ordered chronologically. Do not manufacture future calendar dates.
+            availableQcDates = Array.from(testDatesSet).filter(dt =>
+                selectedQcMonths.length === 0 || selectedQcMonths.includes(formatMonthKeyFromDate(dt))
+            ).sort();
             selectedQcDates = selectedQcDates.filter(d => availableQcDates.includes(d));
             if (pendingDateSelections.qc === null) {
                 renderDateCheckboxList('qc', availableQcDates, selectedQcDates, 'All Dates');
@@ -3708,7 +3706,7 @@
             rows.forEach(row => {
                 let dt = parseLocalDate(getVal(row, ['Date'], 0));
                 if (!dt) return;
-                if (activeRegionalMode === 'monthly' && selectedRegionalMonths.length > 0 && !selectedRegionalMonths.includes(formatMonthKeyFromDate(dt))) return;
+                if (selectedRegionalMonths.length > 0 && !selectedRegionalMonths.includes(formatMonthKeyFromDate(dt))) return;
                 if (Array.isArray(targetDatesArr) && targetDatesArr.length > 0 && !targetDatesArr.includes(dt)) return;
 
                 if (!rowMatchesRegionalTab(row, regionName)) return;
@@ -3771,7 +3769,7 @@
             for (const r of regions) {
                 const rows = await getRegionalSheetRows(r === 'MYFO' ? 'MYFO' : r);
                 rows.forEach(row => { const d=parseLocalDate(getVal(row,['Date'],0)); const m=d?formatMonthKeyFromDate(d):''; if(m) monthSet.add(m); });
-                perRegion[r] = await extractRegionalMetrics(r, selectedRegionalDates);
+                perRegion[r] = await extractRegionalMetrics(r, []);
             }
             const sortedMonths = Array.from(monthSet).sort((a,b)=>{
                 const [ma,ya]=a.split("'"); const [mb,yb]=b.split("'");
@@ -3784,8 +3782,16 @@
 
             let dates = new Set();
             Object.values(perRegion).forEach(map=>Object.keys(map).forEach(d=>dates.add(d)));
-            let sortedDates=Array.from(dates).filter(d=>activeRegionalMode!=='monthly'||selectedRegionalMonths.length===0||selectedRegionalMonths.includes(formatMonthKeyFromDate(d))).sort();
-            if (selectedRegionalDates.length) sortedDates=sortedDates.filter(d=>selectedRegionalDates.includes(d));
+            // Match 1 HC KPI: date options are derived from real rows in the selected month(s)
+            // and remain the same in Daily and Monthly modes.
+            availableRegionalDates = Array.from(dates).sort();
+            selectedRegionalDates = selectedRegionalDates.filter(d => availableRegionalDates.includes(d)).sort();
+            if (pendingDateSelections.regional === null) {
+                renderDateCheckboxList('regional', availableRegionalDates, selectedRegionalDates, 'All Dates');
+            }
+            let sortedDates = availableRegionalDates.filter(d =>
+                selectedRegionalDates.length === 0 || selectedRegionalDates.includes(d)
+            );
             const totalsByRegion={};
             regions.forEach(r=>totalsByRegion[r]=empty());
             const combined={};
