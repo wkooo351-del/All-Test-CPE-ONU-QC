@@ -4976,7 +4976,7 @@
         const IMPORT_HEADER_PROFILES = {
             regional: {
                 kpi: ['date','name','daily jd','qty','mac'],
-                rma: ['date','mac','serial','issue on device','issue type qc']
+                rma: ['date','name','device name','mac','serial','issue on device','issue type','issue type qc','circuit board type','rma location or not','status','region']
             },
             inbound: {
                 inbound: ['date','regional','service type','cpe type','daily kpi','mac address'],
@@ -5005,17 +5005,30 @@
             return { index: bestIndex, headers: (matrix[bestIndex] || []).map(x => String(x || '').trim()) };
         }
 
-        function validateImportHeaders(kind, headers) {
+        function validateImportHeaders(kind, headers, profileKeys = null) {
             const normalized = headers.map(normalizeImportHeader);
             const has = token => normalized.some(h => h === token || h.includes(token));
             const checks = [];
             const profile = IMPORT_HEADER_PROFILES[kind] || {};
-            Object.entries(profile).forEach(([label, required]) => {
+            const entries = Object.entries(profile).filter(([label]) => !profileKeys || profileKeys.includes(label));
+            entries.forEach(([label, required]) => {
                 const matched = required.filter(token => has(token));
-                const minimum = label === 'kpi' ? 4 : label === 'rma' ? 4 : label === 'inbound' ? 4 : label === 'attendance' ? 2 : 3;
+                const minimum = label === 'kpi' ? 4 : label === 'rma' ? 8 : label === 'inbound' ? 4 : label === 'attendance' ? 2 : 3;
                 checks.push({ label, ok: matched.length >= minimum, matched: matched.length, required: minimum, missing: required.filter(token => !has(token)) });
             });
             return checks;
+        }
+
+        function detectRegionalSheetProfile(sheetName, headers) {
+            const name = normalizeImportHeader(sheetName);
+            const normalized = headers.map(normalizeImportHeader);
+            const has = token => normalized.some(h => h === token || h.includes(token));
+            const rmaByName = /\brma\b|repair/.test(name);
+            const rmaByHeaders = has('issue on device') || has('issue type qc') || has('rma location or not');
+            const kpiByHeaders = has('daily jd') && has('qty') && has('mac');
+            if (rmaByName || (rmaByHeaders && !kpiByHeaders)) return 'rma';
+            if (kpiByHeaders || /daily|kpi|jd/.test(name)) return 'kpi';
+            return 'unknown';
         }
 
         async function previewImportWorkbook(input) {
@@ -5034,6 +5047,7 @@
                 const kind = input.dataset.importKind || 'regional';
                 const sheetCards = [];
                 let workbookWarnings = [];
+                const detectedProfiles = new Set();
                 let detectedProfileCount = 0;
                 for (const sheetName of workbook.SheetNames) {
                     const sheet = workbook.Sheets[sheetName];
@@ -5041,22 +5055,42 @@
                     const headerInfo = findImportHeaderRow(matrix);
                     const headers = headerInfo.headers;
                     const dataRows = matrix.slice(headerInfo.index + 1).filter(row => (row || []).some(cell => String(cell ?? '').trim() !== ''));
-                    const checks = validateImportHeaders(kind, headers);
+                    let profileKeys = null;
+                    if (kind === 'regional') {
+                        const detected = detectRegionalSheetProfile(sheetName, headers);
+                        profileKeys = detected === 'unknown' ? [] : [detected];
+                    }
+                    const checks = validateImportHeaders(kind, headers, profileKeys);
                     const matchedChecks = checks.filter(c => c.ok);
                     detectedProfileCount += matchedChecks.length;
+                    if (kind === 'regional' && matchedChecks.length) detectedProfiles.add(matchedChecks[0].label);
                     const dateIndex = headers.findIndex(h => normalizeImportHeader(h).includes('date') || normalizeImportHeader(h) === 'time');
                     const dateValues = dateIndex >= 0 ? dataRows.map(row => parseLocalDate(row[dateIndex])).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d))) : [];
                     const dateRange = dateValues.length ? `${dateValues.sort()[0]} to ${dateValues.sort()[dateValues.length-1]}` : 'Not detected';
                     const keyIndex = headers.findIndex(h => /mac|serial|onu id|cpe id/i.test(h));
                     const keys = keyIndex >= 0 ? dataRows.map(row => String(row[keyIndex] || '').trim().toLowerCase()).filter(Boolean) : [];
                     const duplicateCount = keys.length - new Set(keys).size;
+                    let regionInfoHtml = '';
+                    if (kind === 'regional' && profileKeys && profileKeys.includes('rma')) {
+                        const regionIndex = headers.findIndex(h => normalizeImportHeader(h) === 'region');
+                        const statusIndex = headers.findIndex(h => normalizeImportHeader(h) === 'status');
+                        const regions = regionIndex >= 0 ? [...new Set(dataRows.map(row => String(row[regionIndex] || '').trim().toUpperCase()).filter(Boolean))] : [];
+                        const invalidRegions = regions.filter(region => !['HGAO','ENUO'].includes(region));
+                        const statuses = statusIndex >= 0 ? [...new Set(dataRows.map(row => String(row[statusIndex] || '').trim()).filter(Boolean))] : [];
+                        regionInfoHtml = `<div class="rounded-lg bg-slate-50 p-2 text-[11px]"><b>RMA Regions:</b> ${regions.map(escapeImportHtml).join(', ') || 'Not detected'} <span class="mx-2">·</span><b>Status:</b> ${statuses.map(escapeImportHtml).join(', ') || 'Not detected'}${invalidRegions.length ? `<div class="mt-1 font-bold text-amber-700">Unexpected Region value(s): ${invalidRegions.map(escapeImportHtml).join(', ')} (expected HGAO / ENUO)</div>` : ''}</div>`;
+                    }
                     const sampleRows = dataRows.slice(0, 4);
                     const checkHtml = checks.map(c => `<div class="flex items-start justify-between gap-2 py-1"><span class="font-bold text-slate-700">${c.label.toUpperCase()}</span><span class="text-right ${c.ok?'text-emerald-700':'text-amber-700'} font-black">${c.ok?'Header OK':`Check headers (${c.matched}/${c.required})`}</span></div>`).join('');
                     const sampleHeader = headers.slice(0, 7);
                     const sampleHtml = sampleRows.length ? `<div class="overflow-x-auto mt-3"><table class="min-w-full text-[10px] border-collapse"><thead><tr>${sampleHeader.map(h=>`<th class="p-2 bg-slate-800 text-white text-left border border-slate-700">${escapeImportHtml(h)}</th>`).join('')}</tr></thead><tbody>${sampleRows.map(row=>`<tr>${sampleHeader.map((_,i)=>`<td class="p-2 border border-slate-200 text-slate-700">${escapeImportHtml(String(row[i] ?? '').slice(0,60))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="mt-3 text-xs text-slate-400">No data rows found.</div>';
                     sheetCards.push(`<div class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-sm font-black text-slate-900">${escapeImportHtml(sheetName)}</h4><span class="rounded-full px-2.5 py-1 text-[10px] font-black ${dataRows.length?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-700'}">${dataRows.length.toLocaleString()} rows</span></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]"><div class="rounded-lg bg-slate-50 p-2"><div class="text-slate-500">Headers</div><div class="font-black text-slate-800">${headers.filter(Boolean).length}</div></div><div class="rounded-lg bg-slate-50 p-2"><div class="text-slate-500">Duplicates</div><div class="font-black ${duplicateCount?'text-amber-700':'text-emerald-700'}">${duplicateCount}</div></div><div class="rounded-lg bg-slate-50 p-2 col-span-2"><div class="text-slate-500">Date Range</div><div class="font-black text-slate-800">${dateRange}</div></div></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 divide-y sm:divide-y-0">${checkHtml}</div><div class="text-[10px] text-slate-500 break-words"><b>Header row:</b> ${headers.map(h=>String(h)).filter(Boolean).join(' · ') || 'Not detected'}</div>${sampleHtml}</div>`);
                 }
-                if (kind === 'regional' && detectedProfileCount < 2) workbookWarnings.push('Daily JD/KPI and RMA Repair header groups were not both detected. Please check the workbook sheets and header names.');
+                if (kind === 'regional') {
+                    if (!detectedProfiles.has('kpi')) workbookWarnings.push('Daily JD/KPI sheet was not detected. Please check the workbook sheets and headers.');
+                    const isYgnUpload = input.id === 'import-ygn-file';
+                    if (isYgnUpload && !detectedProfiles.has('rma')) workbookWarnings.push('YGN upload: RMA Repair sheet was not detected. Please check the sheet name and headers.');
+                    if (!isYgnUpload && detectedProfiles.has('rma')) workbookWarnings.push('MDY upload: RMA Repair data was detected. MDY RMA process is planned for 2027; please confirm before using this sheet.');
+                }
                 if (kind === 'inbound' && detectedProfileCount < 2) workbookWarnings.push('Daily Inbound and Team Attendance header groups were not both detected. Please check the workbook sheets and header names.');
                 if (kind === 'qc' && detectedProfileCount < 1) workbookWarnings.push('Expected QC headers were not detected. Please check the selected workbook.');
                 output.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><div class="flex flex-wrap items-center justify-between gap-2"><div><div class="text-sm font-black text-slate-900">${file.name}</div><div class="text-[11px] text-slate-500">${(file.size/1024).toFixed(1)} KB · ${workbook.SheetNames.length} sheet(s) · Local Preview</div></div><span class="rounded-full bg-blue-100 text-blue-800 px-3 py-1 text-[10px] font-black">PREVIEW ONLY</span></div></div>${workbookWarnings.map(w=>`<div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800">${w}</div>`).join('')}<div class="space-y-3">${sheetCards.join('')}</div>`;
