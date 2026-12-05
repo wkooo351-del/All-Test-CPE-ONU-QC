@@ -450,7 +450,7 @@
             </div>
         </div>
 
-        <!-- SECTION: Import Files (Supabase raw-file test upload; does not modify dashboard source data) -->
+        <!-- SECTION: Import Files (dashboard UI; Supabase upload connection will be added after dashboard layout approval) -->
         <div id="section-import" class="dashboard-section hidden space-y-6">
             <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -466,7 +466,7 @@
                 <div id="import-preview-results" class="space-y-4">
                     <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-xs text-slate-500">Excel file ရွေးချယ်ပါ။ Sheet / Header / Row Count / Date Range / Duplicate စစ်ဆေးမှုကို Browser ထဲမှာ Preview ပြပေးပါမယ်။</div>
                 </div>
-                <p class="text-xs text-slate-600 bg-sky-50 border border-sky-200 rounded-lg p-3 font-bold">Supabase Test Upload: Excel မူရင်းဖိုင်ကို Private Storage ထဲသိမ်းပြီး Import Batch မှတ်တမ်းတင်ပါမယ်။ ဒီအဆင့်မှာ KPI / RMA Dashboard Data နဲ့ Google Sheets ကို မပြောင်းပါ။</p>
+                <p class="text-xs text-slate-600 bg-amber-50 border border-amber-200 rounded-lg p-3 font-bold">Preview &amp; Validation Mode သာဖြစ်ပါတယ်။ ဒီအဆင့်မှာ Supabase သို့မဟုတ် Google Sheets ထဲ Data Upload / Import မလုပ်ပါ။</p>
             </div>
         </div>
 
@@ -1159,6 +1159,8 @@
         }
 
         async function loadAndRender1hcDailyJdKpi() {
+            // Keep historical months on the existing Google Sheets source for now,
+            // but replace December 2026 rows with the validated Supabase staging batches.
             let ygnRows = await fetchJdKpiSourceRows(
                 STAFF_SHEET_ID,
                 ["YGN-2026", "YGN 2026"],
@@ -1169,6 +1171,19 @@
                 ["MDY-2026", "MDY 2026"],
                 ["MDY-2026", "MDY 2026", "Dec 26", "Nov 26", "Oct 26", "Sep 26", "Aug 26"]
             );
+
+            const [supabaseYgnDec, supabaseMdyDec] = await Promise.all([
+                fetchSupabaseImportRows('7302f789-5b87-4964-bdd1-95d647b344c8', '26-Dec', 'kpi'),
+                fetchSupabaseImportRows('5111070c-faff-49b0-8c3f-02c1a5132c34', '26-Dec', 'kpi')
+            ]);
+            if (supabaseYgnDec.length) {
+                ygnRows = (ygnRows || []).filter(row => !String(parseLocalDate(getVal(row, ['Date'], 0))).startsWith('2026-12-'));
+                ygnRows.push(...supabaseYgnDec);
+            }
+            if (supabaseMdyDec.length) {
+                mdyRows = (mdyRows || []).filter(row => !String(parseLocalDate(getVal(row, ['Date'], 0))).startsWith('2026-12-'));
+                mdyRows.push(...supabaseMdyDec);
+            }
 
             jdKpiRawRowsBySource["YGN-2026"] = ygnRows || [];
             jdKpiRawRowsBySource["MDY-2026"] = mdyRows || [];
@@ -3327,7 +3342,11 @@
             let novInboundRows = await fetchFlexibleSheet(INBOUND_SHEET_ID, ["Nov'26", "Nov 26", "Nov", "Sheet1"]);
             inboundLiveDataByMonth["Nov'26"] = buildInboundMonthData(novInboundRows);
 
-            let decInboundRows = await fetchMonthSheet(INBOUND_SHEET_ID, ["Dec'26", "Dec 26", "December 26", "December", "Dec"]);
+            let decInboundRows = await fetchSupabaseImportRows('3767a3c3-f209-420e-a710-864959cadf15', '26-Dec', 'inbound');
+            if (!decInboundRows.length) {
+                console.warn('Supabase December Inbound data unavailable; using Google Sheets fallback.');
+                decInboundRows = await fetchMonthSheet(INBOUND_SHEET_ID, ["Dec'26", "Dec 26", "December 26", "December", "Dec"]);
+            }
             inboundLiveDataByMonth["Dec'26"] = buildInboundMonthData(decInboundRows);
 
             inboundLiveData = inboundLiveDataByMonth[activeInboundMonth] || getEmptyInboundMonthStructure();
@@ -4818,6 +4837,40 @@
                 flowType: 'pkce'
             }
         });
+
+        // Read staged import rows in pages (Supabase defaults to a limited result set).
+        // Convert the parallel headers/row_data arrays into the dashboard's existing row shape.
+        async function fetchSupabaseImportRows(batchId, sheetName, recordType) {
+            const pageSize = 1000;
+            let offset = 0;
+            let output = [];
+            while (true) {
+                const { data, error } = await dashboardSupabase
+                    .from('dashboard_import_rows')
+                    .select('row_number, headers, row_data')
+                    .eq('batch_id', batchId)
+                    .eq('sheet_name', sheetName)
+                    .eq('record_type', recordType)
+                    .order('row_number', { ascending: true })
+                    .range(offset, offset + pageSize - 1);
+                if (error) {
+                    console.error('Supabase import read failed:', sheetName, error.message);
+                    return [];
+                }
+                const page = Array.isArray(data) ? data : [];
+                for (const item of page) {
+                    const headers = Array.isArray(item.headers) ? item.headers : [];
+                    const values = Array.isArray(item.row_data) ? item.row_data : [];
+                    if (!headers.length || !values.length) continue;
+                    // Some imports include the header line itself as the first data row.
+                    if (headers.length === values.length && headers.every((h, i) => String(h ?? '') === String(values[i] ?? ''))) continue;
+                    output.push({ _headers: headers, _rawArray: values, _sourceRowNumber: item.row_number });
+                }
+                if (page.length < pageSize) break;
+                offset += pageSize;
+            }
+            return output;
+        }
         let dashboardAppStarted = false;
         let dashboardActiveUserId = null;
 
@@ -4976,7 +5029,7 @@
         const IMPORT_HEADER_PROFILES = {
             regional: {
                 kpi: ['date','name','daily jd','qty','mac'],
-                rma: ['date','name','device name','mac','serial','issue on device','issue type','issue type qc','circuit board type','rma location or not','status','region']
+                rma: ['date','mac','serial','issue on device','issue type qc']
             },
             inbound: {
                 inbound: ['date','regional','service type','cpe type','daily kpi','mac address'],
@@ -5005,267 +5058,17 @@
             return { index: bestIndex, headers: (matrix[bestIndex] || []).map(x => String(x || '').trim()) };
         }
 
-        function validateImportHeaders(kind, headers, profileKeys = null) {
+        function validateImportHeaders(kind, headers) {
             const normalized = headers.map(normalizeImportHeader);
             const has = token => normalized.some(h => h === token || h.includes(token));
             const checks = [];
             const profile = IMPORT_HEADER_PROFILES[kind] || {};
-            const entries = Object.entries(profile).filter(([label]) => !profileKeys || profileKeys.includes(label));
-            entries.forEach(([label, required]) => {
+            Object.entries(profile).forEach(([label, required]) => {
                 const matched = required.filter(token => has(token));
-                const minimum = label === 'kpi' ? 4 : label === 'rma' ? 8 : label === 'inbound' ? 4 : label === 'attendance' ? 2 : 3;
+                const minimum = label === 'kpi' ? 4 : label === 'rma' ? 4 : label === 'inbound' ? 4 : label === 'attendance' ? 2 : 3;
                 checks.push({ label, ok: matched.length >= minimum, matched: matched.length, required: minimum, missing: required.filter(token => !has(token)) });
             });
             return checks;
-        }
-
-        function detectRegionalSheetProfile(sheetName, headers) {
-            const name = normalizeImportHeader(sheetName);
-            const normalized = headers.map(normalizeImportHeader);
-            const has = token => normalized.some(h => h === token || h.includes(token));
-            const rmaByName = /\brma\b|repair/.test(name);
-            const rmaByHeaders = has('issue on device') || has('issue type qc') || has('rma location or not');
-            const kpiByHeaders = has('daily jd') && has('qty') && has('mac');
-            if (rmaByName || (rmaByHeaders && !kpiByHeaders)) return 'rma';
-            if (kpiByHeaders || /daily|kpi|jd/.test(name)) return 'kpi';
-            return 'unknown';
-        }
-
-        // Test-only upload: stores the original workbook in a private Supabase bucket
-        // and writes one batch metadata row. It does NOT parse/insert KPI or RMA rows.
-        async function uploadImportWorkbook(inputId) {
-            const input = document.getElementById(inputId);
-            const status = document.getElementById(`import-upload-status-${inputId}`);
-            const file = input && input.files && input.files[0];
-            const setStatus = (message, isError = false) => {
-                if (!status) return;
-                status.className = `mt-2 text-xs font-bold ${isError ? 'text-rose-700' : 'text-slate-700'}`;
-                status.textContent = message;
-            };
-            if (!file) return setStatus('Please select an Excel file first.', true);
-            if (dashboardActiveRole !== 'admin' || dashboardHcScope !== 'ALL') {
-                return setStatus('Admin (ALL) permission is required for Import Test Upload.', true);
-            }
-            const { data: sessionData, error: sessionError } = await dashboardSupabase.auth.getSession();
-            const user = sessionData && sessionData.session && sessionData.session.user;
-            if (sessionError || !user) return setStatus('Login session not found. Please sign in again.', true);
-
-            const allowedInputIds = ['import-ygn-file', 'import-mdy-file', 'import-inbound-file', 'import-qc-file'];
-            if (!allowedInputIds.includes(inputId)) return setStatus('Unsupported import source.', true);
-
-            const sourceMap = {
-                'import-ygn-file': 'YGN_2026',
-                'import-mdy-file': 'MDY_2026',
-                'import-inbound-file': 'DAILY_INBOUND_2026',
-                'import-qc-file': 'GRANFANA_QC_2026'
-            };
-            const sourceKey = sourceMap[inputId];
-            const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-120) || 'workbook.xlsx';
-            const batchId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `batch_${Date.now()}_${Math.random().toString(16).slice(2)}`;
-            const storagePath = `${user.id}/${batchId}/${safeName}`;
-            const bucket = 'dashboard-import-test';
-            setStatus('Uploading original Excel file to private Supabase Storage…');
-
-            try {
-                const { data: uploaded, error: uploadError } = await dashboardSupabase.storage
-                    .from(bucket)
-                    .upload(storagePath, file, {
-                        cacheControl: '3600',
-                        contentType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                        upsert: false
-                    });
-                if (uploadError) throw uploadError;
-
-                const { error: insertError } = await dashboardSupabase
-                    .from('dashboard_import_batches')
-                    .insert({
-                        id: batchId,
-                        uploaded_by: user.id,
-                        source_key: sourceKey,
-                        original_filename: file.name,
-                        file_size_bytes: file.size,
-                        storage_bucket: bucket,
-                        storage_path: uploaded && uploaded.path ? uploaded.path : storagePath,
-                        status: 'uploaded_for_test'
-                    });
-                if (insertError) {
-                    await dashboardSupabase.storage.from(bucket).remove([storagePath]);
-                    throw insertError;
-                }
-                setStatus(`Upload successful. Batch ID: ${batchId}. Original file is stored privately; dashboard KPI/RMA data was not changed.`);
-                if (status) {
-                    const stageButton = document.createElement('button');
-                    stageButton.type = 'button';
-                    stageButton.className = 'mt-3 ml-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 text-xs font-black';
-                    const isYgn = inputId === 'import-ygn-file';
-                    const isMdy = inputId === 'import-mdy-file';
-                    if (isYgn || isMdy) {
-                        stageButton.textContent = isYgn
-                            ? 'Parse & Stage YGN KPI / RMA (Test Only)'
-                            : 'Parse & Stage MDY KPI (Test Only)';
-                        stageButton.onclick = () => stageRegionalWorkbook(inputId, batchId);
-                    } else {
-                        stageButton.textContent = 'Upload saved. Staging for this file type is not enabled yet.';
-                        stageButton.disabled = true;
-                    }
-                    status.insertAdjacentElement('afterend', stageButton);
-                }
-            } catch (error) {
-                const message = String(error && (error.message || error.error_description) || error || 'Unknown error');
-                setStatus(`Supabase Upload Error: ${message}`, true);
-            }
-        }
-
-        // One-time staging for the already-uploaded Inbound batch (Dec 26 only).
-        // Team KPI and Attendance is intentionally excluded from this import.
-        async function stageInboundWorkbook(inputId, batchId) {
-            const input = document.getElementById(inputId);
-            const status = document.getElementById(`import-upload-status-${inputId}`);
-            const setStatus = (message, isError = false) => {
-                if (!status) return;
-                status.className = `mt-2 text-xs font-bold ${isError ? 'text-rose-700' : 'text-slate-700'}`;
-                status.textContent = message;
-            };
-            if (inputId !== 'import-inbound-file') return setStatus('Unsupported Inbound source.', true);
-            const file = input && input.files && input.files[0];
-            if (!file) return setStatus('Daily Inbound KPI 2026.xlsx ကို ပြန်ရွေးပေးပါ။', true);
-            if (dashboardActiveRole !== 'admin' || dashboardHcScope !== 'ALL') {
-                return setStatus('Admin (ALL) permission is required for staging import.', true);
-            }
-            if (!window.XLSX) return setStatus('Excel preview library could not be loaded. Reload the dashboard.', true);
-            const stageButton = status && status.parentElement && status.parentElement.querySelector('[data-inbound-stage-button]');
-            if (stageButton) stageButton.disabled = true;
-            setStatus('Dec 26 Inbound sheet ကို ဖတ်ပြီး staging ပြင်ဆင်နေပါတယ်…');
-            try {
-                const buffer = await file.arrayBuffer();
-                const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
-                const sheetName = workbook.SheetNames.find(name => normalizeImportHeader(name) === 'dec 26');
-                if (!sheetName) throw new Error('Dec 26 sheet ကို မတွေ့ပါ။ Team KPI and Attendance ကို မတင်ပါ။');
-                const matrix = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '', raw: false });
-                const headerInfo = findImportHeaderRow(matrix);
-                const headers = (headerInfo.headers || []).map(h => String(h ?? '').trim());
-                const requiredHeaders = ['date', 'regional', 'service type', 'cpe type', 'daily kpi', 'mac address'];
-                const normalized = headers.map(normalizeImportHeader);
-                const missing = requiredHeaders.filter(token => !normalized.some(h => h === token || h.includes(token)));
-                if (missing.length) throw new Error(`Dec 26 header validation failed. Missing: ${missing.join(', ')}`);
-                const dataEntries = matrix.map((row, matrixIndex) => ({ row, matrixIndex }))
-                    .filter(entry => entry.matrixIndex > headerInfo.index && (entry.row || []).some(cell => String(cell ?? '').trim() !== ''));
-                if (!dataEntries.length) throw new Error('Dec 26 sheet တွင် data rows မတွေ့ပါ။');
-                const pending = dataEntries.map(entry => ({
-                    batch_id: batchId,
-                    sheet_name: sheetName,
-                    record_type: 'inbound',
-                    row_number: entry.matrixIndex + 1,
-                    headers,
-                    row_data: headers.map((_, col) => String((entry.row || [])[col] ?? ''))
-                }));
-                const chunkSize = 250;
-                let attempted = 0;
-                for (let i = 0; i < pending.length; i += chunkSize) {
-                    const chunk = pending.slice(i, i + chunkSize);
-                    const { error } = await dashboardSupabase
-                        .from('dashboard_import_rows')
-                        .upsert(chunk, { onConflict: 'batch_id,sheet_name,row_number', ignoreDuplicates: true });
-                    if (error) throw error;
-                    attempted += chunk.length;
-                    setStatus(`Inbound Staging… ${attempted.toLocaleString()} / ${pending.length.toLocaleString()} rows`);
-                }
-                setStatus(`Inbound staging complete. Dec 26: ${attempted.toLocaleString()} rows. Team KPI and Attendance was excluded. Blank cells and source rows were preserved. Live Dashboard data was not changed.`);
-            } catch (error) {
-                const message = String(error && (error.message || error.error_description) || error || 'Unknown error');
-                setStatus(`Inbound Staging Error: ${message}. If some chunks were saved, retry with the same batch; existing row numbers are skipped.`, true);
-                if (stageButton) stageButton.disabled = false;
-            }
-        }
-
-        // Regional staging for YGN and MDY. Keeps every source row (including
-        // repeated MACs and exact duplicates) and writes only to dashboard_import_rows.
-        // YGN stages KPI + RMA; MDY stages KPI only (MDY RMA is not part of this import scope).
-        async function stageRegionalWorkbook(inputId, batchId) {
-            const input = document.getElementById(inputId);
-            const status = document.getElementById(`import-upload-status-${inputId}`);
-            const setStatus = (message, isError = false) => {
-                if (!status) return;
-                status.className = `mt-2 text-xs font-bold ${isError ? 'text-rose-700' : 'text-slate-700'}`;
-                status.textContent = message;
-            };
-            const isYgn = inputId === 'import-ygn-file';
-            const isMdy = inputId === 'import-mdy-file';
-            if (!isYgn && !isMdy) {
-                return setStatus('ဒီအဆင့်မှာ YGN / MDY Regional workbook ကိုသာ Stage လုပ်နိုင်ပါသေးတယ်။ Inbound / QC ကို သီးခြားဆက်လုပ်ပါမယ်။', true);
-            }
-            const sourceLabel = isYgn ? 'YGN' : 'MDY';
-            const file = input && input.files && input.files[0];
-            if (!file) return setStatus('Excel file ကို ပြန်ရွေးပေးပါ။', true);
-            if (dashboardActiveRole !== 'admin' || dashboardHcScope !== 'ALL') {
-                return setStatus('Admin (ALL) permission is required for staging import.', true);
-            }
-            if (!window.XLSX) return setStatus('Excel preview library could not be loaded. Reload the dashboard.', true);
-
-            const stageButton = status && status.nextElementSibling;
-            if (stageButton && stageButton.tagName === 'BUTTON') stageButton.disabled = true;
-            setStatus(`${sourceLabel} workbook ကို ပြန်ဖတ်ပြီး staging rows ပြင်ဆင်နေပါတယ်…`);
-            try {
-                const buffer = await file.arrayBuffer();
-                const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
-                const pending = [];
-                let totalKpi = 0;
-                let totalRma = 0;
-                let skippedRma = 0;
-                for (const sheetName of workbook.SheetNames) {
-                    const matrix = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '', raw: false });
-                    const headerInfo = findImportHeaderRow(matrix);
-                    const headers = (headerInfo.headers || []).map(h => String(h ?? '').trim());
-                    const profile = detectRegionalSheetProfile(sheetName, headers);
-                    if (!['kpi', 'rma'].includes(profile)) continue;
-                    if (isMdy && profile === 'rma') {
-                        skippedRma += 1;
-                        continue;
-                    }
-                    const checks = validateImportHeaders('regional', headers, [profile]);
-                    if (!checks.some(c => c.label === profile && c.ok)) {
-                        throw new Error(`${sheetName}: ${profile.toUpperCase()} header validation failed. Please review the Preview first.`);
-                    }
-                    const dataEntries = matrix.map((row, matrixIndex) => ({ row, matrixIndex }))
-                        .filter(entry => entry.matrixIndex > headerInfo.index && (entry.row || []).some(cell => String(cell ?? '').trim() !== ''));
-                    for (const entry of dataEntries) {
-                        const row = entry.row || [];
-                        // Arrays preserve source column order, blank header columns, and duplicate header names.
-                        pending.push({
-                            batch_id: batchId,
-                            sheet_name: sheetName,
-                            record_type: profile,
-                            row_number: entry.matrixIndex + 1,
-                            headers,
-                            row_data: headers.map((_, col) => String(row[col] ?? ''))
-                        });
-                    }
-                    if (profile === 'kpi') totalKpi += dataEntries.length;
-                    if (profile === 'rma') totalRma += dataEntries.length;
-                }
-                if (!totalKpi) throw new Error(`${sourceLabel} Daily JD/KPI sheet was not detected or contains no data rows.`);
-                if (isYgn && !totalRma) throw new Error('YGN RMA Repair sheet was not detected or contains no data rows. No staging rows were sent.');
-
-                const chunkSize = 250;
-                let attempted = 0;
-                for (let i = 0; i < pending.length; i += chunkSize) {
-                    const chunk = pending.slice(i, i + chunkSize);
-                    const { error } = await dashboardSupabase
-                        .from('dashboard_import_rows')
-                        .upsert(chunk, { onConflict: 'batch_id,sheet_name,row_number', ignoreDuplicates: true });
-                    if (error) throw error;
-                    attempted += chunk.length;
-                    setStatus(`Staging… ${attempted.toLocaleString()} / ${pending.length.toLocaleString()} rows`);
-                }
-                const summary = isYgn
-                    ? `KPI: ${totalKpi.toLocaleString()} · RMA: ${totalRma.toLocaleString()}`
-                    : `KPI: ${totalKpi.toLocaleString()}${skippedRma ? ` · RMA sheet(s) skipped: ${skippedRma} (not in MDY import scope)` : ''}`;
-                setStatus(`${sourceLabel} staging complete. ${summary} · Total staged/processed: ${attempted.toLocaleString()} rows. Repeated MACs, blank values, and exact duplicate rows were preserved. Live Dashboard data was not changed.`);
-            } catch (error) {
-                const message = String(error && (error.message || error.error_description) || error || 'Unknown error');
-                setStatus(`Staging Error: ${message}. If some chunks were saved, retry with the same batch; existing row numbers are skipped.`, true);
-                if (stageButton && stageButton.tagName === 'BUTTON') stageButton.disabled = false;
-            }
         }
 
         async function previewImportWorkbook(input) {
@@ -5284,7 +5087,6 @@
                 const kind = input.dataset.importKind || 'regional';
                 const sheetCards = [];
                 let workbookWarnings = [];
-                const detectedProfiles = new Set();
                 let detectedProfileCount = 0;
                 for (const sheetName of workbook.SheetNames) {
                     const sheet = workbook.Sheets[sheetName];
@@ -5292,51 +5094,25 @@
                     const headerInfo = findImportHeaderRow(matrix);
                     const headers = headerInfo.headers;
                     const dataRows = matrix.slice(headerInfo.index + 1).filter(row => (row || []).some(cell => String(cell ?? '').trim() !== ''));
-                    let profileKeys = null;
-                    if (kind === 'regional') {
-                        const detected = detectRegionalSheetProfile(sheetName, headers);
-                        profileKeys = detected === 'unknown' ? [] : [detected];
-                    }
-                    const checks = validateImportHeaders(kind, headers, profileKeys);
+                    const checks = validateImportHeaders(kind, headers);
                     const matchedChecks = checks.filter(c => c.ok);
                     detectedProfileCount += matchedChecks.length;
-                    if (kind === 'regional' && matchedChecks.length) detectedProfiles.add(matchedChecks[0].label);
                     const dateIndex = headers.findIndex(h => normalizeImportHeader(h).includes('date') || normalizeImportHeader(h) === 'time');
                     const dateValues = dateIndex >= 0 ? dataRows.map(row => parseLocalDate(row[dateIndex])).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d))) : [];
                     const dateRange = dateValues.length ? `${dateValues.sort()[0]} to ${dateValues.sort()[dateValues.length-1]}` : 'Not detected';
                     const keyIndex = headers.findIndex(h => /mac|serial|onu id|cpe id/i.test(h));
                     const keys = keyIndex >= 0 ? dataRows.map(row => String(row[keyIndex] || '').trim().toLowerCase()).filter(Boolean) : [];
-                    // Repeated MAC/ID values are valid repair history; count them for information only.
-                    const repeatedKeyCount = keys.length - new Set(keys).size;
-                    // Only rows identical across every column are exact duplicates.
-                    const rowSignatures = dataRows.map(row => JSON.stringify(headers.map((_, i) => String(row[i] ?? '').trim())));
-                    const exactDuplicateRowCount = rowSignatures.length - new Set(rowSignatures).size;
-                    const keyLabel = keyIndex >= 0 ? (normalizeImportHeader(headers[keyIndex]).includes('mac') ? 'Repeated MAC' : 'Repeated ID') : 'Repeated ID';
-                    let regionInfoHtml = '';
-                    if (kind === 'regional' && profileKeys && profileKeys.includes('rma')) {
-                        const regionIndex = headers.findIndex(h => normalizeImportHeader(h) === 'region');
-                        const statusIndex = headers.findIndex(h => normalizeImportHeader(h) === 'status');
-                        const regions = regionIndex >= 0 ? [...new Set(dataRows.map(row => String(row[regionIndex] || '').trim().toUpperCase()).filter(Boolean))] : [];
-                        const invalidRegions = regions.filter(region => !['HGAO','ENUO'].includes(region));
-                        const statuses = statusIndex >= 0 ? [...new Set(dataRows.map(row => String(row[statusIndex] || '').trim()).filter(Boolean))] : [];
-                        regionInfoHtml = `<div class="rounded-lg bg-slate-50 p-2 text-[11px]"><b>RMA Regions:</b> ${regions.map(escapeImportHtml).join(', ') || 'Not detected'} <span class="mx-2">·</span><b>Status:</b> ${statuses.map(escapeImportHtml).join(', ') || 'Not detected'}${invalidRegions.length ? `<div class="mt-1 font-bold text-amber-700">Unexpected Region value(s): ${invalidRegions.map(escapeImportHtml).join(', ')} (expected HGAO / ENUO)</div>` : ''}</div>`;
-                    }
+                    const duplicateCount = keys.length - new Set(keys).size;
                     const sampleRows = dataRows.slice(0, 4);
                     const checkHtml = checks.map(c => `<div class="flex items-start justify-between gap-2 py-1"><span class="font-bold text-slate-700">${c.label.toUpperCase()}</span><span class="text-right ${c.ok?'text-emerald-700':'text-amber-700'} font-black">${c.ok?'Header OK':`Check headers (${c.matched}/${c.required})`}</span></div>`).join('');
                     const sampleHeader = headers.slice(0, 7);
                     const sampleHtml = sampleRows.length ? `<div class="overflow-x-auto mt-3"><table class="min-w-full text-[10px] border-collapse"><thead><tr>${sampleHeader.map(h=>`<th class="p-2 bg-slate-800 text-white text-left border border-slate-700">${escapeImportHtml(h)}</th>`).join('')}</tr></thead><tbody>${sampleRows.map(row=>`<tr>${sampleHeader.map((_,i)=>`<td class="p-2 border border-slate-200 text-slate-700">${escapeImportHtml(String(row[i] ?? '').slice(0,60))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="mt-3 text-xs text-slate-400">No data rows found.</div>';
-                    sheetCards.push(`<div class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-sm font-black text-slate-900">${escapeImportHtml(sheetName)}</h4><span class="rounded-full px-2.5 py-1 text-[10px] font-black ${dataRows.length?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-700'}">${dataRows.length.toLocaleString()} rows</span></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]"><div class="rounded-lg bg-slate-50 p-2"><div class="text-slate-500">Headers</div><div class="font-black text-slate-800">${headers.filter(Boolean).length}</div></div><div class="rounded-lg bg-slate-50 p-2"><div class="text-slate-500">${keyLabel} (informational)</div><div class="font-black text-slate-800">${repeatedKeyCount.toLocaleString()}</div></div><div class="rounded-lg bg-slate-50 p-2"><div class="text-slate-500">Exact Duplicate Rows</div><div class="font-black ${exactDuplicateRowCount?'text-amber-700':'text-emerald-700'}">${exactDuplicateRowCount.toLocaleString()}</div></div><div class="rounded-lg bg-slate-50 p-2"><div class="text-slate-500">Date Range</div><div class="font-black text-slate-800">${dateRange}</div></div></div>${profileKeys && profileKeys.includes('rma') ? '<div class="text-[10px] text-sky-800 bg-sky-50 rounded-lg p-2">Repeated MAC values are expected when a device has multiple repair records. They are not treated as errors or removed. Only fully identical rows are counted as exact duplicates.</div>' : ''}<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 divide-y sm:divide-y-0">${checkHtml}</div><div class="text-[10px] text-slate-500 break-words"><b>Header row:</b> ${headers.map(h=>String(h)).filter(Boolean).join(' · ') || 'Not detected'}</div>${sampleHtml}</div>`);
+                    sheetCards.push(`<div class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-sm font-black text-slate-900">${escapeImportHtml(sheetName)}</h4><span class="rounded-full px-2.5 py-1 text-[10px] font-black ${dataRows.length?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-700'}">${dataRows.length.toLocaleString()} rows</span></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]"><div class="rounded-lg bg-slate-50 p-2"><div class="text-slate-500">Headers</div><div class="font-black text-slate-800">${headers.filter(Boolean).length}</div></div><div class="rounded-lg bg-slate-50 p-2"><div class="text-slate-500">Duplicates</div><div class="font-black ${duplicateCount?'text-amber-700':'text-emerald-700'}">${duplicateCount}</div></div><div class="rounded-lg bg-slate-50 p-2 col-span-2"><div class="text-slate-500">Date Range</div><div class="font-black text-slate-800">${dateRange}</div></div></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 divide-y sm:divide-y-0">${checkHtml}</div><div class="text-[10px] text-slate-500 break-words"><b>Header row:</b> ${headers.map(h=>String(h)).filter(Boolean).join(' · ') || 'Not detected'}</div>${sampleHtml}</div>`);
                 }
-                if (kind === 'regional') {
-                    if (!detectedProfiles.has('kpi')) workbookWarnings.push('Daily JD/KPI sheet was not detected. Please check the workbook sheets and headers.');
-                    const isYgnUpload = input.id === 'import-ygn-file';
-                    if (isYgnUpload && !detectedProfiles.has('rma')) workbookWarnings.push('YGN upload: RMA Repair sheet was not detected. Please check the sheet name and headers.');
-                    if (!isYgnUpload && detectedProfiles.has('rma')) workbookWarnings.push('MDY upload: RMA Repair data was detected. MDY RMA process is planned for 2027; please confirm before using this sheet.');
-                }
+                if (kind === 'regional' && detectedProfileCount < 2) workbookWarnings.push('Daily JD/KPI and RMA Repair header groups were not both detected. Please check the workbook sheets and header names.');
                 if (kind === 'inbound' && detectedProfileCount < 2) workbookWarnings.push('Daily Inbound and Team Attendance header groups were not both detected. Please check the workbook sheets and header names.');
                 if (kind === 'qc' && detectedProfileCount < 1) workbookWarnings.push('Expected QC headers were not detected. Please check the selected workbook.');
-                const inboundStageButton = kind === 'inbound' ? `<button type="button" data-inbound-stage-button onclick="stageInboundWorkbook('${input.id}', '3767a3c3-f209-420e-a710-864959cadf15')" class="mt-3 ml-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 text-xs font-black">Stage Dec 26 Only (Existing Batch)</button><div class="mt-1 text-[10px] font-bold text-amber-700">Uses existing Batch ID 3767a3c3-f209-420e-a710-864959cadf15. Do not upload the original again. Team KPI and Attendance is excluded.</div>` : '';
-                output.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><div class="flex flex-wrap items-center justify-between gap-2"><div><div class="text-sm font-black text-slate-900">${escapeImportHtml(file.name)}</div><div class="text-[11px] text-slate-500">${(file.size/1024).toFixed(1)} KB · ${workbook.SheetNames.length} sheet(s) · Local Preview</div></div><span class="rounded-full bg-blue-100 text-blue-800 px-3 py-1 text-[10px] font-black">PREVIEW COMPLETE</span></div><button type="button" onclick="uploadImportWorkbook('${input.id}')" class="mt-3 rounded-lg bg-blue-700 hover:bg-blue-800 text-white px-4 py-2 text-xs font-black">Upload Original Excel to Supabase (Test)</button>${inboundStageButton}<div id="import-upload-status-${input.id}" class="mt-2 text-xs text-slate-600">Preview သေချာစစ်ပြီးမှ Upload ကိုနှိပ်ပါ။</div></div>${workbookWarnings.map(w=>`<div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800">${escapeImportHtml(w)}</div>`).join('')}<div class="space-y-3">${sheetCards.join('')}</div>`;
+                output.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><div class="flex flex-wrap items-center justify-between gap-2"><div><div class="text-sm font-black text-slate-900">${file.name}</div><div class="text-[11px] text-slate-500">${(file.size/1024).toFixed(1)} KB · ${workbook.SheetNames.length} sheet(s) · Local Preview</div></div><span class="rounded-full bg-blue-100 text-blue-800 px-3 py-1 text-[10px] font-black">PREVIEW ONLY</span></div></div>${workbookWarnings.map(w=>`<div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800">${w}</div>`).join('')}<div class="space-y-3">${sheetCards.join('')}</div>`;
             } catch (error) {
                 output.innerHTML = `<div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-700">Could not read this workbook: ${String(error && error.message || error)}</div>`;
             }
