@@ -450,7 +450,7 @@
             </div>
         </div>
 
-        <!-- SECTION: Import Files (dashboard UI; Supabase upload connection will be added after dashboard layout approval) -->
+        <!-- SECTION: Import Files (Supabase raw-file test upload; does not modify dashboard source data) -->
         <div id="section-import" class="dashboard-section hidden space-y-6">
             <div class="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
@@ -466,7 +466,7 @@
                 <div id="import-preview-results" class="space-y-4">
                     <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-xs text-slate-500">Excel file ရွေးချယ်ပါ။ Sheet / Header / Row Count / Date Range / Duplicate စစ်ဆေးမှုကို Browser ထဲမှာ Preview ပြပေးပါမယ်။</div>
                 </div>
-                <p class="text-xs text-slate-600 bg-amber-50 border border-amber-200 rounded-lg p-3 font-bold">Preview &amp; Validation Mode သာဖြစ်ပါတယ်။ ဒီအဆင့်မှာ Supabase သို့မဟုတ် Google Sheets ထဲ Data Upload / Import မလုပ်ပါ။</p>
+                <p class="text-xs text-slate-600 bg-sky-50 border border-sky-200 rounded-lg p-3 font-bold">Supabase Test Upload: Excel မူရင်းဖိုင်ကို Private Storage ထဲသိမ်းပြီး Import Batch မှတ်တမ်းတင်ပါမယ်။ ဒီအဆင့်မှာ KPI / RMA Dashboard Data နဲ့ Google Sheets ကို မပြောင်းပါ။</p>
             </div>
         </div>
 
@@ -5031,6 +5031,74 @@
             return 'unknown';
         }
 
+        // Test-only upload: stores the original workbook in a private Supabase bucket
+        // and writes one batch metadata row. It does NOT parse/insert KPI or RMA rows.
+        async function uploadImportWorkbook(inputId) {
+            const input = document.getElementById(inputId);
+            const status = document.getElementById(`import-upload-status-${inputId}`);
+            const file = input && input.files && input.files[0];
+            const setStatus = (message, isError = false) => {
+                if (!status) return;
+                status.className = `mt-2 text-xs font-bold ${isError ? 'text-rose-700' : 'text-slate-700'}`;
+                status.textContent = message;
+            };
+            if (!file) return setStatus('Please select an Excel file first.', true);
+            if (dashboardActiveRole !== 'admin' || dashboardHcScope !== 'ALL') {
+                return setStatus('Admin (ALL) permission is required for Import Test Upload.', true);
+            }
+            const { data: sessionData, error: sessionError } = await dashboardSupabase.auth.getSession();
+            const user = sessionData && sessionData.session && sessionData.session.user;
+            if (sessionError || !user) return setStatus('Login session not found. Please sign in again.', true);
+
+            const allowedInputIds = ['import-ygn-file', 'import-mdy-file', 'import-inbound-file', 'import-qc-file'];
+            if (!allowedInputIds.includes(inputId)) return setStatus('Unsupported import source.', true);
+
+            const sourceMap = {
+                'import-ygn-file': 'YGN_2026',
+                'import-mdy-file': 'MDY_2026',
+                'import-inbound-file': 'DAILY_INBOUND_2026',
+                'import-qc-file': 'GRANFANA_QC_2026'
+            };
+            const sourceKey = sourceMap[inputId];
+            const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-120) || 'workbook.xlsx';
+            const batchId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `batch_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+            const storagePath = `${user.id}/${batchId}/${safeName}`;
+            const bucket = 'dashboard-import-test';
+            setStatus('Uploading original Excel file to private Supabase Storage…');
+
+            try {
+                const { data: uploaded, error: uploadError } = await dashboardSupabase.storage
+                    .from(bucket)
+                    .upload(storagePath, file, {
+                        cacheControl: '3600',
+                        contentType: file.type || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        upsert: false
+                    });
+                if (uploadError) throw uploadError;
+
+                const { error: insertError } = await dashboardSupabase
+                    .from('dashboard_import_batches')
+                    .insert({
+                        id: batchId,
+                        uploaded_by: user.id,
+                        source_key: sourceKey,
+                        original_filename: file.name,
+                        file_size_bytes: file.size,
+                        storage_bucket: bucket,
+                        storage_path: uploaded && uploaded.path ? uploaded.path : storagePath,
+                        status: 'uploaded_for_test'
+                    });
+                if (insertError) {
+                    await dashboardSupabase.storage.from(bucket).remove([storagePath]);
+                    throw insertError;
+                }
+                setStatus(`Upload successful. Batch ID: ${batchId}. Original file is stored privately; dashboard KPI/RMA data was not changed.`);
+            } catch (error) {
+                const message = String(error && (error.message || error.error_description) || error || 'Unknown error');
+                setStatus(`Supabase Upload Error: ${message}`, true);
+            }
+        }
+
         async function previewImportWorkbook(input) {
             const output = document.getElementById('import-preview-results');
             if (!output) return;
@@ -5098,7 +5166,7 @@
                 }
                 if (kind === 'inbound' && detectedProfileCount < 2) workbookWarnings.push('Daily Inbound and Team Attendance header groups were not both detected. Please check the workbook sheets and header names.');
                 if (kind === 'qc' && detectedProfileCount < 1) workbookWarnings.push('Expected QC headers were not detected. Please check the selected workbook.');
-                output.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><div class="flex flex-wrap items-center justify-between gap-2"><div><div class="text-sm font-black text-slate-900">${file.name}</div><div class="text-[11px] text-slate-500">${(file.size/1024).toFixed(1)} KB · ${workbook.SheetNames.length} sheet(s) · Local Preview</div></div><span class="rounded-full bg-blue-100 text-blue-800 px-3 py-1 text-[10px] font-black">PREVIEW ONLY</span></div></div>${workbookWarnings.map(w=>`<div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800">${w}</div>`).join('')}<div class="space-y-3">${sheetCards.join('')}</div>`;
+                output.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><div class="flex flex-wrap items-center justify-between gap-2"><div><div class="text-sm font-black text-slate-900">${escapeImportHtml(file.name)}</div><div class="text-[11px] text-slate-500">${(file.size/1024).toFixed(1)} KB · ${workbook.SheetNames.length} sheet(s) · Local Preview</div></div><span class="rounded-full bg-blue-100 text-blue-800 px-3 py-1 text-[10px] font-black">PREVIEW COMPLETE</span></div><button type="button" onclick="uploadImportWorkbook('${input.id}')" class="mt-3 rounded-lg bg-blue-700 hover:bg-blue-800 text-white px-4 py-2 text-xs font-black">Upload Original Excel to Supabase (Test)</button><div id="import-upload-status-${input.id}" class="mt-2 text-xs text-slate-600">Preview သေချာစစ်ပြီးမှ Upload ကိုနှိပ်ပါ။</div></div>${workbookWarnings.map(w=>`<div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800">${escapeImportHtml(w)}</div>`).join('')}<div class="space-y-3">${sheetCards.join('')}</div>`;
             } catch (error) {
                 output.innerHTML = `<div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-700">Could not read this workbook: ${String(error && error.message || error)}</div>`;
             }
