@@ -6,6 +6,7 @@
     <title>Provision Team KPI &amp; QC Dashboard</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
         .no-scrollbar::-webkit-scrollbar {
@@ -15,6 +16,12 @@
             -ms-overflow-style: none;
             scrollbar-width: none;
         }
+        .date-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+        .date-calendar-day { min-height:32px; border-radius:8px; font-size:11px; font-weight:800; }
+        .date-calendar-day:disabled { color:#cbd5e1; background:#f8fafc; cursor:not-allowed; }
+        .date-calendar-day.is-available { color:#334155; background:#f1f5f9; }
+        .date-calendar-day.is-available:hover { background:#dbeafe; color:#1d4ed8; }
+        .date-calendar-day.is-selected { color:#fff; background:#2563eb; box-shadow:0 1px 3px rgba(37,99,235,.25); }
     </style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen">
@@ -223,7 +230,7 @@
                         <select id="onu-month-select" onchange="switchOnuMonth(this.value)" class="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-white text-slate-900 border border-slate-300 cursor-pointer">
                             <option value="Dec'26" selected>Dec'26</option>
                         </select>
-                        <select id="onu-date-select" onchange="switchOnuDate(this.value)" class="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-white text-slate-900 border border-slate-300 cursor-pointer hidden"><option value="">Latest Date</option></select>
+                        <input type="date" id="onu-date-select" aria-label="ONU QC date" onchange="switchOnuDate(this.value)" class="px-3 py-1.5 rounded-lg text-xs font-extrabold font-bold bg-white text-slate-900 border border-slate-300 cursor-pointer hidden">
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5">
                         <button onclick="switchOnuRegion('All Region', this)" class="onu-region-btn px-3 py-1.5 text-xs font-bold rounded-xl bg-indigo-600 text-white shadow transition">All Region</button>
@@ -457,12 +464,15 @@
                     <span id="import-role-label" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-black">Admin access</span>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <label class="block rounded-xl border border-slate-200 p-4 bg-slate-50"><span class="block text-sm font-black text-slate-800">YGN - 2026.xlsx</span><span class="block text-xs text-slate-500 mt-1">YGN monthly KPI and RMA Repair data</span><input type="file" accept=".xlsx,.xls" class="mt-3 block w-full text-xs text-slate-600"></label>
-                    <label class="block rounded-xl border border-slate-200 p-4 bg-slate-50"><span class="block text-sm font-black text-slate-800">MDY - 2026.xlsx</span><span class="block text-xs text-slate-500 mt-1">MDY monthly KPI data</span><input type="file" accept=".xlsx,.xls" class="mt-3 block w-full text-xs text-slate-600"></label>
-                    <label class="block rounded-xl border border-slate-200 p-4 bg-slate-50"><span class="block text-sm font-black text-slate-800">Daily Inbound KPI 2026.xlsx</span><span class="block text-xs text-slate-500 mt-1">Daily Inbound and Team Attendance</span><input type="file" accept=".xlsx,.xls" class="mt-3 block w-full text-xs text-slate-600"></label>
-                    <label class="block rounded-xl border border-slate-200 p-4 bg-slate-50"><span class="block text-sm font-black text-slate-800">Granfana QC_Report.xlsx</span><span class="block text-xs text-slate-500 mt-1">First Test, Second Test and Exchange</span><input type="file" accept=".xlsx,.xls" class="mt-3 block w-full text-xs text-slate-600"></label>
+                    <label class="block rounded-xl border border-slate-200 p-4 bg-slate-50"><span class="block text-sm font-black text-slate-800">YGN - 2026.xlsx</span><span class="block text-xs text-slate-500 mt-1">YGN monthly KPI and RMA Repair data</span><input id="import-ygn-file" data-import-kind="regional" type="file" accept=".xlsx,.xls" onchange="previewImportWorkbook(this)" class="mt-3 block w-full text-xs text-slate-600"></label>
+                    <label class="block rounded-xl border border-slate-200 p-4 bg-slate-50"><span class="block text-sm font-black text-slate-800">MDY - 2026.xlsx</span><span class="block text-xs text-slate-500 mt-1">MDY monthly KPI data</span><input id="import-mdy-file" data-import-kind="regional" type="file" accept=".xlsx,.xls" onchange="previewImportWorkbook(this)" class="mt-3 block w-full text-xs text-slate-600"></label>
+                    <label class="block rounded-xl border border-slate-200 p-4 bg-slate-50"><span class="block text-sm font-black text-slate-800">Daily Inbound KPI 2026.xlsx</span><span class="block text-xs text-slate-500 mt-1">Daily Inbound and Team Attendance</span><input id="import-inbound-file" data-import-kind="inbound" type="file" accept=".xlsx,.xls" onchange="previewImportWorkbook(this)" class="mt-3 block w-full text-xs text-slate-600"></label>
+                    <label class="block rounded-xl border border-slate-200 p-4 bg-slate-50"><span class="block text-sm font-black text-slate-800">Granfana QC_Report.xlsx</span><span class="block text-xs text-slate-500 mt-1">First Test, Second Test and Exchange</span><input id="import-qc-file" data-import-kind="qc" type="file" accept=".xlsx,.xls" onchange="previewImportWorkbook(this)" class="mt-3 block w-full text-xs text-slate-600"></label>
                 </div>
-                <p class="text-xs text-slate-500 bg-blue-50 border border-blue-100 rounded-lg p-3">ဒီအပိုင်းက Dashboard UI အတွက်သာ ဖြစ်ပါတယ်။ File upload / import ကို Supabase ချိတ်ဆက်ပြီးမှ အလုပ်လုပ်အောင် ဆက်လုပ်ပါမယ်။</p>
+                <div id="import-preview-results" class="space-y-4">
+                    <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-xs text-slate-500">Excel file ရွေးချယ်ပါ။ Sheet / Header / Row Count / Date Range / Duplicate စစ်ဆေးမှုကို Browser ထဲမှာ Preview ပြပေးပါမယ်။</div>
+                </div>
+                <p class="text-xs text-slate-600 bg-amber-50 border border-amber-200 rounded-lg p-3 font-bold">Preview &amp; Validation Mode သာဖြစ်ပါတယ်။ ဒီအဆင့်မှာ Supabase သို့မဟုတ် Google Sheets ထဲ Data Upload / Import မလုပ်ပါ။</p>
             </div>
         </div>
 
@@ -480,7 +490,7 @@
 
                         <div class="flex flex-wrap items-center gap-2">
                             <div class="flex items-center gap-1.5">
-                                <label class="text-xs text-slate-500 uppercase font-black">Month:</label>
+                                <label class="text-xs text-slate-700 uppercase font-black">Month:</label>
                                 <div class="relative" id="rma-month-picker-wrapper">
                                     <button type="button" id="rma-month-btn" onclick="toggleMonthDropdown('rma', event)" class="px-3 py-1.5 text-xs font-extrabold rounded-xl bg-slate-50 text-slate-900 border border-slate-300 cursor-pointer">All Months ▼</button>
                                     <div id="rma-month-dropdown" class="hidden absolute right-0 top-full mt-1.5 w-48 bg-white rounded-xl shadow-xl border border-slate-200 z-50 p-2 space-y-1.5">
@@ -635,6 +645,7 @@
             jdkpi: null,
             attendance: null
         };
+        let dateCalendarViewMonths = {};
 
         function getMonthState(scope) {
             if (scope === 'regional') return { available: availableRegionalMonths, selected: selectedRegionalMonths, pending: pendingRegionalMonths };
@@ -851,23 +862,70 @@
             let optsEl = document.getElementById(`${scope}-date-options`);
             if (!optsEl) return;
 
-            if (!datesArr || datesArr.length === 0) {
-                optsEl.innerHTML = `<div class="py-2 px-2 text-xs text-slate-400">No dates available</div>`;
+            const uniqueDates = Array.from(new Set((datesArr || []).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d))))).sort();
+            if (!uniqueDates.length) {
+                optsEl.innerHTML = `<div class="py-3 px-2 text-xs text-slate-400 text-center">No dates available</div>`;
                 updateDatePickerButtonLabel(scope, defaultText);
                 return;
             }
 
-            optsEl.innerHTML = datesArr.map(dt => {
-                let checked = (checkedArr || []).includes(dt) ? 'checked' : '';
-                return `
-                    <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-100 cursor-pointer text-xs font-bold text-slate-800 select-none">
-                        <input type="checkbox" value="${dt}" ${checked} onchange="onDateCheckboxChange('${scope}', this.value, this.checked)" class="w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer">
-                        <span>${dt}</span>
-                    </label>
-                `;
-            }).join('');
+            const selected = Array.isArray(checkedArr) ? checkedArr : [];
+            const anchorDate = selected.length ? selected[selected.length - 1] : uniqueDates[uniqueDates.length - 1];
+            if (!dateCalendarViewMonths[scope]) dateCalendarViewMonths[scope] = anchorDate.slice(0, 7);
+            let [year, month] = dateCalendarViewMonths[scope].split('-').map(Number);
+            if (!year || !month) { year = Number(anchorDate.slice(0,4)); month = Number(anchorDate.slice(5,7)); }
+            const monthKey = `${year}-${String(month).padStart(2,'0')}`;
+            const availableSet = new Set(uniqueDates);
+            const monthLabel = new Date(year, month - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            const firstDay = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+            const daysInMonth = new Date(year, month, 0).getDate();
+            const cells = [];
+            for (let i = 0; i < firstDay; i++) cells.push('<span></span>');
+            for (let day = 1; day <= daysInMonth; day++) {
+                const iso = `${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+                const available = availableSet.has(iso);
+                const isSelected = selected.includes(iso);
+                cells.push(`<button type="button" ${available ? `onclick="toggleCalendarDate('${scope}','${iso}')"` : 'disabled'} class="date-calendar-day ${isSelected ? 'is-selected' : available ? 'is-available' : ''}" title="${available ? iso : 'No data for this date'}">${day}</button>`);
+            }
+
+            optsEl.innerHTML = `
+                <div class="flex items-center justify-between gap-2 px-1 pb-2">
+                    <button type="button" onclick="changeDateCalendarMonth('${scope}',-1)" class="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-700 font-black hover:bg-slate-100" aria-label="Previous month">‹</button>
+                    <div class="text-xs font-black text-slate-800">${monthLabel}</div>
+                    <button type="button" onclick="changeDateCalendarMonth('${scope}',1)" class="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-700 font-black hover:bg-slate-100" aria-label="Next month">›</button>
+                </div>
+                <div class="date-calendar-grid mb-1 text-center text-[10px] font-black text-slate-400">
+                    ${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x => `<span class="py-1">${x}</span>`).join('')}
+                </div>
+                <div class="date-calendar-grid">${cells.join('')}</div>
+                <div class="mt-2 flex items-center justify-between border-t border-slate-100 pt-2 px-1">
+                    <span class="text-[10px] font-bold text-slate-500">${selected.length ? `${selected.length} date(s) selected` : 'No date selected = All Dates'}</span>
+                    <span class="text-[10px] font-bold text-blue-700">Blue = Selected</span>
+                </div>`;
 
             updateDatePickerButtonLabel(scope, defaultText);
+        }
+
+        function changeDateCalendarMonth(scope, offset) {
+            const available = getAvailableDatesForScope(scope) || [];
+            const selected = pendingDateSelections[scope] !== null ? pendingDateSelections[scope] : getSelectedDatesForScope(scope);
+            const anchor = (selected && selected.length ? selected[selected.length - 1] : available[available.length - 1]) || new Date().toISOString().slice(0,10);
+            const current = dateCalendarViewMonths[scope] || anchor.slice(0,7);
+            let [y,m] = current.split('-').map(Number);
+            const next = new Date(y, m - 1 + offset, 1);
+            dateCalendarViewMonths[scope] = `${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}`;
+            renderDateCheckboxList(scope, available, selected || [], scope === 'staff' ? 'All Dates (Summary)' : 'All Dates');
+        }
+
+        function toggleCalendarDate(scope, dateVal) {
+            const current = pendingDateSelections[scope] !== null
+                ? [...pendingDateSelections[scope]]
+                : [...getSelectedDatesForScope(scope)];
+            const next = current.includes(dateVal) ? current.filter(d => d !== dateVal) : [...current, dateVal];
+            next.sort();
+            pendingDateSelections[scope] = next;
+            dateCalendarViewMonths[scope] = dateVal.slice(0,7);
+            renderDateCheckboxList(scope, getAvailableDatesForScope(scope), next, scope === 'staff' ? 'All Dates (Summary)' : 'All Dates');
         }
 
         function onDateCheckboxChange(scope, dateVal, isChecked) {
@@ -880,13 +938,13 @@
             } else {
                 current = current.filter(d => d !== dateVal);
             }
-            current.sort();
+            current = Array.from(new Set(current)).sort();
             pendingDateSelections[scope] = current;
         }
 
         function selectAllDates(scope, selectAll) {
             let avail = getAvailableDatesForScope(scope);
-            let nextList = selectAll ? [...avail] : [];
+            let nextList = selectAll ? Array.from(new Set(avail)).sort() : [];
             pendingDateSelections[scope] = nextList;
             renderDateCheckboxList(scope, avail, nextList, scope === 'staff' ? 'All Dates (Summary)' : 'All Dates');
         }
@@ -911,20 +969,29 @@
 
         function getVal(rowObj, headerCandidates, fallbackIndex) {
             if (!rowObj) return '';
-            let rawArr = rowObj['_rawArray'] || [];
-            let headers = rowObj['_headers'] || [];
+            const rawArr = rowObj['_rawArray'] || [];
+            const headers = rowObj['_headers'] || [];
+            const normalize = value => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+            const normalizedHeaders = headers.map(normalize);
+            const candidates = (headerCandidates || []).map(normalize).filter(Boolean);
 
-            for (let cand of headerCandidates) {
-                let target = cand.toLowerCase().trim();
-                for (let i = 0; i < headers.length; i++) {
-                    let h = String(headers[i]).toLowerCase().trim();
-                    if (h === target || h.includes(target)) {
-                        if (rawArr[i] !== undefined && rawArr[i] !== null && String(rawArr[i]).trim() !== '') {
-                            return rawArr[i];
-                        }
-                    }
-                }
+            // Prefer exact header matches across every alias before trying partial matches.
+            for (const target of candidates) {
+                const index = normalizedHeaders.findIndex(header => header === target);
+                if (index >= 0) return rawArr[index] !== undefined && rawArr[index] !== null ? rawArr[index] : '';
             }
+
+            // Partial matching is a compatibility fallback; longer aliases avoid matching generic words first.
+            let matchedHeaderIndex = -1;
+            for (const target of [...candidates].sort((a,b) => b.length - a.length)) {
+                const matches = normalizedHeaders.map((header,index) => header.includes(target) ? index : -1).filter(index => index >= 0);
+                if (matches.length === 1) { matchedHeaderIndex = matches[0]; break; }
+            }
+            if (matchedHeaderIndex >= 0) {
+                return rawArr[matchedHeaderIndex] !== undefined && rawArr[matchedHeaderIndex] !== null ? rawArr[matchedHeaderIndex] : '';
+            }
+
+            // Keep legacy positional fallback only when no requested header exists in this sheet.
             if (fallbackIndex >= 0 && rawArr[fallbackIndex] !== undefined && rawArr[fallbackIndex] !== null) {
                 return rawArr[fallbackIndex];
             }
@@ -2503,7 +2570,10 @@
         }
 
         function switchOnuDate(dateKey) {
-            activeOnuDate = dateKey;
+            const availableDates = Array.from(new Set([...(onuData.firstTest||[]), ...(onuData.secondTest||[]), ...(onuData.exchangeTest||[])]
+                .map(r => parseLocalDate(getVal(r, ['Date','Time','Timestamp'], 0)))
+                .filter(d => d && /^\d{4}-\d{2}-\d{2}$/.test(d) && formatMonthKeyFromDate(d) === activeOnuMonth))).sort();
+            activeOnuDate = availableDates.includes(dateKey) ? dateKey : (availableDates[availableDates.length - 1] || '');
             updateOnuDashboard();
         }
 
@@ -2711,6 +2781,30 @@
             return statusVal.includes('reuse') || statusVal === 'pass' || statusVal.includes('repair pass') || statusVal === 'ok';
         }
 
+        function extractRmaReasonByStatus(row, isPass) {
+            const headers = row['_headers'] || [];
+            const rawArr = row['_rawArray'] || [];
+            const preferred = isPass
+                ? ['issue type qc', 'repair action', 'action', 'issue type', 'issue on device']
+                : ['issue type', 'issue on device', 'failure reason', 'issue type qc'];
+            const normalizedHeaders = headers.map(h => String(h || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' '));
+            for (const target of preferred) {
+                const exactIndex = normalizedHeaders.findIndex(h => h === target);
+                if (exactIndex >= 0) {
+                    const value = String(rawArr[exactIndex] || '').trim();
+                    if (value && value !== '-') return value;
+                }
+            }
+            for (const target of preferred) {
+                const partialIndex = normalizedHeaders.findIndex(h => h.includes(target));
+                if (partialIndex >= 0) {
+                    const value = String(rawArr[partialIndex] || '').trim();
+                    if (value && value !== '-') return value;
+                }
+            }
+            return isPass ? 'Unspecified Repair Action' : 'Unspecified Failure Reason';
+        }
+
         function extractRmaIssueTypeQc(row) {
             let issueVal = String(getVal(row, [
                 'Issue type QC', 'Issue Type QC', 'Issue type', 'Issue Type', 'QC Issue'
@@ -2822,7 +2916,7 @@
                 deviceSet.add(dev);
 
                 let isPass = isRmaReuseRow(row);
-                let issueQc = extractRmaIssueTypeQc(row);
+                let issueQc = extractRmaReasonByStatus(row, isPass);
 
                 if (!dateMap[dt]) {
                     dateMap[dt] = {
@@ -3035,10 +3129,7 @@
                 if (idxB !== -1) return 1;
                 return a.localeCompare(b);
             });
-            if (sortedActionCols.length === 0) sortedActionCols = [...preferredActions];
-
             let sortedReasonCols = Array.from(reasonColsSet).sort();
-            if (sortedReasonCols.length === 0) sortedReasonCols = ["No Issue"];
 
             let actionSubHeadersHtml = sortedActionCols.map(act =>
                 `<th class="p-1 border border-emerald-800 bg-emerald-600 text-white whitespace-normal break-words">${act}</th>`
@@ -3186,29 +3277,22 @@
                     </div>
 
                     <div class="space-y-3 pt-2">
-                        <h3 class="text-sm font-black text-slate-900 uppercase tracking-wide">Repair Pass (Repair Action) &amp; Repair Fail (Failure Reason)</h3>
-                        <div class="rounded-xl border border-slate-300 shadow-sm overflow-hidden">
-                            <table class="w-full table-fixed text-left border-collapse border border-slate-300 text-[10px] leading-tight">
-                                <thead class="bg-slate-800 text-white uppercase font-black text-center">
-                                    <tr>
-                                        <th rowspan="2" class="p-1 border border-slate-600 align-middle bg-slate-800 break-words">Date</th>
-                                        <th colspan="${sortedActionCols.length + 1}" class="p-1 border border-emerald-800 bg-emerald-700 text-white">Repair Pass &mdash; Repair Action</th>
-                                        <th colspan="${sortedReasonCols.length + 1}" class="p-1 border border-rose-800 bg-rose-700 text-white">Repair Fail &mdash; Failure Reason</th>
-                                    </tr>
-                                    <tr>
-                                        ${actionSubHeadersHtml}
-                                        ${reasonSubHeadersHtml}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    ${issueRowsHtml}
-                                    <tr class="bg-slate-100 font-black text-slate-900 text-center border-t-2 border-slate-300">
-                                        <td class="p-1 border border-slate-300 text-right uppercase bg-slate-200">TOTAL</td>
-                                        ${actionFooterCellsHtml}
-                                        ${reasonFooterCellsHtml}
-                                    </tr>
-                                </tbody>
-                            </table>
+                        <h3 class="text-sm font-black text-slate-900 uppercase tracking-wide">Repair Reason Breakdown</h3>
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            <div class="rounded-xl border border-emerald-200 overflow-hidden shadow-sm">
+                                <div class="bg-emerald-700 text-white px-4 py-3 flex items-center justify-between"><span class="text-xs font-black uppercase">Repair Pass — Action / Reason</span><span class="text-xs font-black">${grandActionTotal.toLocaleString()}</span></div>
+                                <table class="w-full text-xs"><thead class="bg-emerald-50 text-emerald-900"><tr><th class="p-2 text-left">Reason Category</th><th class="p-2 text-right">Total</th><th class="p-2 text-right">Share</th></tr></thead><tbody>
+                                    ${sortedActionCols.map(act=>{const n=actionColTotals[act]||0;const pct=grandActionTotal>0?(n/grandActionTotal*100).toFixed(1)+'%':'0.0%';return `<tr class="border-t border-emerald-100"><td class="p-2 font-bold text-slate-800">${act}</td><td class="p-2 text-right font-black text-emerald-800">${n.toLocaleString()}</td><td class="p-2 text-right font-bold text-slate-600">${pct}</td></tr>`;}).join('')}
+                                    ${sortedActionCols.length?`<tr class="bg-emerald-50 border-t-2 border-emerald-200 font-black"><td class="p-2">TOTAL PASS</td><td class="p-2 text-right">${grandActionTotal.toLocaleString()}</td><td class="p-2 text-right">100%</td></tr>`:'<tr><td colspan="3" class="p-4 text-center text-slate-400">No Repair Pass reason data</td></tr>'}
+                                </tbody></table>
+                            </div>
+                            <div class="rounded-xl border border-rose-200 overflow-hidden shadow-sm">
+                                <div class="bg-rose-700 text-white px-4 py-3 flex items-center justify-between"><span class="text-xs font-black uppercase">Repair Fail — Failure Reason</span><span class="text-xs font-black">${grandReasonTotal.toLocaleString()}</span></div>
+                                <table class="w-full text-xs"><thead class="bg-rose-50 text-rose-900"><tr><th class="p-2 text-left">Reason Category</th><th class="p-2 text-right">Total</th><th class="p-2 text-right">Share</th></tr></thead><tbody>
+                                    ${sortedReasonCols.map(rsn=>{const n=reasonColTotals[rsn]||0;const pct=grandReasonTotal>0?(n/grandReasonTotal*100).toFixed(1)+'%':'0.0%';return `<tr class="border-t border-rose-100"><td class="p-2 font-bold text-slate-800">${rsn}</td><td class="p-2 text-right font-black text-rose-800">${n.toLocaleString()}</td><td class="p-2 text-right font-bold text-slate-600">${pct}</td></tr>`;}).join('')}
+                                    ${sortedReasonCols.length?`<tr class="bg-rose-50 border-t-2 border-rose-200 font-black"><td class="p-2">TOTAL FAIL</td><td class="p-2 text-right">${grandReasonTotal.toLocaleString()}</td><td class="p-2 text-right">100%</td></tr>`:'<tr><td colspan="3" class="p-4 text-center text-slate-400">No Repair Fail reason data</td></tr>'}
+                                </tbody></table>
+                            </div>
                         </div>
                     </div>
 
@@ -3669,7 +3753,7 @@
                 let hasValidMac = isValidRegionalMac(mac);
 
                 if (!dateMap[dt]) {
-                    dateMap[dt] = { cleaning: 0, default: 0, terminal: 0, dbm: 0, infra: 0, others: 0 };
+                    dateMap[dt] = { cleaning: 0, default: 0, terminal: 0, dbm: 0, infra: 0, rma: 0, others: 0 };
                 }
 
                 let category = '';
@@ -3678,6 +3762,7 @@
                 else if (jd === 'run' || jd.includes('terminal') || jd.includes('term') || jd === 'use' || jd.includes('reprovision')) category = 'terminal';
                 else if (jd.includes('dbm')) category = 'dbm';
                 else if (jd.includes('infra')) category = 'infra';
+                else if (jd.includes('rma') || jd.includes('repair')) category = 'rma';
                 else if (jd) category = 'others';
 
                 if (category && (category === 'cleaning' || hasValidMac || qty > 0)) {
@@ -3710,10 +3795,10 @@
             const categories = [
                 { key: 'cleaning', label: 'Cleaning' }, { key: 'default', label: 'Default' },
                 { key: 'terminal', label: 'Terminal' }, { key: 'dbm', label: 'DBM' },
-                { key: 'infra', label: 'Infra' }, { key: 'others', label: 'Others' }
+                { key: 'infra', label: 'Infra' }, { key: 'rma', label: 'RMA' }, { key: 'others', label: 'Others' }
             ];
             const regions = ['ENUO', 'HGAO', 'MYFO'];
-            const regionNames = { ENUO: 'ENUO', HGAO: 'HGAO', MYFO: 'MDY' };
+            const regionNames = { ENUO: 'ENUO', HGAO: 'HGAO', MYFO: 'MYFO' };
             const empty = () => Object.fromEntries(categories.map(c => [c.key, 0]));
             const perRegion = {};
             const monthSet = new Set();
@@ -3754,7 +3839,8 @@
             });
             const grand=empty(); categories.forEach(c=>displayRegions.forEach(r=>grand[c.key]+=regionTotals[r][c.key]));
             const totalCount=categories.reduce((a,c)=>a+grand[c.key],0);
-            const totalHc=displayRegions.reduce((a,r)=>a+sortedDates.reduce((b,d)=>b+categories.reduce((z,c)=>z+(Number(regionalHcInputs[`${r}_${d}_${c.key}`])||0),0),0),0);
+            const hcTotalByRegion = Object.fromEntries(displayRegions.map(r => [r, sortedDates.reduce((sum,d)=>sum+categories.reduce((z,c)=>z+(Number(regionalHcInputs[`${r}_${d}_${c.key}`])||0),0),0)]));
+            const totalHc=displayRegions.reduce((sum,r)=>sum+(hcTotalByRegion[r]||0),0);
             const overallKpi=totalHc>0?Math.round(totalCount/totalHc):0;
             const badge=activeRegionalTab==='ALL'?'bg-indigo-700':activeRegionalTab==='ENUO'?'bg-blue-600':activeRegionalTab==='HGAO'?'bg-amber-500':'bg-emerald-600';
             let regionCards='';
@@ -3764,26 +3850,35 @@
                 regionCards+=`<div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm"><div class="text-xs font-black text-slate-500">${regionNames[r]}</div><div class="text-2xl font-black text-${color}-700 mt-1">${n.toLocaleString()}</div><div class="text-[11px] text-slate-500 mt-1">Total JD QTY</div></div>`;
             });
             let rowsHtml='';
-            if(!sortedDates.length){ rowsHtml='<tr><td colspan="5" class="p-8 text-center text-slate-400">No records found for selected filters.</td></tr>'; }
+            const allRegionMode = activeRegionalTab === 'ALL';
+            const tableColCount = allRegionMode ? 6 : 5;
+            if(!sortedDates.length){ rowsHtml=`<tr><td colspan="${tableColCount}" class="p-8 text-center text-slate-400">No records found for selected filters.</td></tr>`; }
             else sortedDates.forEach(d=>{
-                categories.forEach(c=>{
+                categories.forEach((c, categoryIndex)=>{
                     const value=Number((activeMap[d]||empty())[c.key])||0;
-                    const hcKey=`${activeRegionalTab}_${d}_${c.key}`;
-                    const hc=Number(regionalHcInputs[hcKey])||0;
+                    const regionalHcs = Object.fromEntries(regions.map(r=>[r, Number(regionalHcInputs[`${r}_${d}_${c.key}`])||0]));
+                    const hc = allRegionMode ? regions.reduce((sum,r)=>sum+regionalHcs[r],0) : (regionalHcs[activeRegionalTab]||0);
                     const kpi=hc>0?Math.round(value/hc):0;
-                    rowsHtml+=`<tr class="border-b border-slate-100 hover:bg-slate-50 font-bold"><td class="p-2 font-black text-slate-800">${d}</td><td class="p-2 font-black text-slate-800">${c.label}</td><td class="p-2 text-right font-black">${value.toLocaleString()}</td><td class="p-2 text-center"><select ${canEditHcRegion(activeRegionalTab) ? '' : 'disabled'} onchange="handleHcChange('${activeRegionalTab}','${d}','${c.key}',this.value)" class="w-16 p-1 rounded border border-slate-300 bg-white text-center">${[0,.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(v=>`<option value="${v}" ${v===hc?'selected':''}>${v}</option>`).join('')}</select></td><td class="p-2 text-right font-black text-indigo-700">${kpi}</td></tr>`;
+                    const hcCell = allRegionMode
+                        ? `<div class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[10px] font-bold"><span class="text-blue-700">ENUO ${regionalHcs.ENUO}</span><span class="text-amber-700">HGAO ${regionalHcs.HGAO}</span><span class="text-emerald-700">MYFO ${regionalHcs.MYFO}</span></div>`
+                        : `<select ${canEditHcRegion(activeRegionalTab) ? '' : 'disabled'} onchange="handleHcChange('${activeRegionalTab}','${d}','${c.key}',this.value)" class="w-16 p-1 rounded border border-slate-300 bg-white text-center font-bold">${[0,.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(v=>`<option value="${v}" ${v===hc?'selected':''}>${v}</option>`).join('')}</select>`;
+                    const dateCell = categoryIndex === 0 ? `<td rowspan="${categories.length}" class="p-2 font-black text-slate-800 whitespace-nowrap align-middle bg-slate-50/70">${d}</td>` : '';
+                    rowsHtml+=`<tr class="border-b border-slate-100 hover:bg-slate-50 font-bold">${dateCell}<td class="p-2 font-black text-slate-800">${c.label}</td><td class="p-2 text-right font-black">${value.toLocaleString()}</td><td class="p-2 text-center">${hcCell}</td>${allRegionMode?`<td class="p-2 text-center font-black text-amber-800">${hc.toLocaleString()}</td>`:''}<td class="p-2 text-right font-black text-indigo-700">${kpi}</td></tr>`;
                 });
             });
             const totalCategoryRows=categories.map(c=>`<tr class="border-b border-slate-100"><td class="p-2 font-black">${c.label}</td><td class="p-2 text-right font-black">${grand[c.key].toLocaleString()}</td></tr>`).join('');
             const regionalTotalHc = totalHc;
             const regionalTotalKpi = regionalTotalHc > 0 ? Math.round(totalCount / regionalTotalHc) : 0;
-            const regionalTotalRow = `<tr class="bg-indigo-50 border-t-2 border-indigo-300 text-slate-900 font-black"><td class="p-2" colspan="2">TOTAL</td><td class="p-2 text-right">${totalCount.toLocaleString()}</td><td class="p-2 text-center">${regionalTotalHc.toLocaleString()}</td><td class="p-2 text-right text-indigo-800">${regionalTotalKpi.toLocaleString()}</td></tr>`;
-            const comparison=activeRegionalTab==='ALL'?`<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm"><h3 class="font-black text-slate-800 mb-3">Region Comparison</h3><div class="grid grid-cols-1 sm:grid-cols-3 gap-3">${regionCards}</div></div>`:'';
+            const hcTotalCell = allRegionMode
+                ? `<div class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[10px]"><span class="text-blue-800">ENUO ${hcTotalByRegion.ENUO||0}</span><span class="text-amber-800">HGAO ${hcTotalByRegion.HGAO||0}</span><span class="text-emerald-800">MYFO ${hcTotalByRegion.MYFO||0}</span></div>`
+                : `${regionalTotalHc.toLocaleString()}`;
+            const regionalTotalRow = `<tr class="bg-indigo-50 border-t-2 border-indigo-300 text-slate-900 font-black"><td class="p-2" colspan="2">TOTAL</td><td class="p-2 text-right">${totalCount.toLocaleString()}</td><td class="p-2 text-center">${hcTotalCell}</td>${allRegionMode?`<td class="p-2 text-center text-amber-800">${regionalTotalHc.toLocaleString()}</td>`:''}<td class="p-2 text-right text-indigo-800">${regionalTotalKpi.toLocaleString()}</td></tr>`;
+            const comparison=activeRegionalTab==='ALL'?`<div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm"><div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h3 class="font-black text-slate-800">Region Comparison</h3><div class="flex flex-wrap gap-2 text-[10px] font-black"><span class="rounded-full bg-blue-50 text-blue-800 px-2.5 py-1">ENUO</span><span class="rounded-full bg-amber-50 text-amber-800 px-2.5 py-1">HGAO</span><span class="rounded-full bg-emerald-50 text-emerald-800 px-2.5 py-1">MYFO</span></div></div><div class="grid grid-cols-1 sm:grid-cols-3 gap-3">${regionCards}</div></div>`:'';
             container.innerHTML=`<div class="space-y-4">
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-3"><div class="bg-white p-4 rounded-xl border-t-4 border-indigo-600 shadow-sm"><div class="text-xs font-bold text-slate-500">TOTAL QTY</div><div class="text-2xl font-black text-indigo-800">${totalCount.toLocaleString()}</div></div><div class="bg-white p-4 rounded-xl border-t-4 border-amber-500 shadow-sm"><div class="text-xs font-bold text-slate-500">TOTAL HC</div><div class="text-2xl font-black text-amber-800">${totalHc.toLocaleString()}</div></div><div class="bg-white p-4 rounded-xl border-t-4 border-emerald-500 shadow-sm"><div class="text-xs font-bold text-slate-500">OVERALL KPI</div><div class="text-2xl font-black text-emerald-800">${overallKpi.toLocaleString()}</div></div></div>
                 ${comparison}
-                <div class="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3"><div class="flex flex-wrap justify-between items-center gap-2"><span class="px-3 py-2 rounded-lg text-xs font-black text-white ${badge}">${activeRegionalTab==='ALL'?'ALL REGION':activeRegionalTab} KPI BREAKDOWN</span><span class="text-xs text-slate-500">Daily category breakdown · No horizontal scrolling</span></div>
-                <div class="overflow-hidden rounded-xl border border-slate-200"><table class="w-full table-fixed text-[11px] sm:text-xs"><thead class="bg-slate-800 text-white"><tr><th class="p-2 text-left">Date</th><th class="p-2 text-left">Category</th><th class="p-2 text-right">Total QTY</th><th class="p-2 text-center">HC</th><th class="p-2 text-right">KPI</th></tr></thead><tbody>${rowsHtml}${sortedDates.length ? regionalTotalRow : ''}</tbody></table></div>
+                <div class="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3"><div class="flex flex-wrap justify-between items-center gap-2"><span class="px-3 py-2 rounded-lg text-xs font-black text-white ${badge}">${activeRegionalTab==='ALL'?'ALL REGION':activeRegionalTab} KPI BREAKDOWN</span><span class="text-xs text-slate-500">Daily category breakdown · Regional HC auto total · No horizontal scrolling</span></div>
+                <div class="overflow-hidden rounded-xl border border-slate-200"><table class="w-full table-fixed text-[10px] sm:text-xs"><thead class="bg-slate-800 text-white"><tr><th class="p-2 text-left w-[17%]">Date</th><th class="p-2 text-left w-[15%]">Category</th><th class="p-2 text-right w-[13%]">Total QTY</th><th class="p-2 text-center ${allRegionMode?'w-[31%]':'w-[20%]'}">${allRegionMode?'Regional HC (ENUO / HGAO / MYFO)':'HC'}</th>${allRegionMode?'<th class="p-2 text-center w-[12%]">Total HC</th>':''}<th class="p-2 text-right">KPI</th></tr></thead><tbody>${rowsHtml}${sortedDates.length ? regionalTotalRow : ''}</tbody></table></div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4"><div class="rounded-xl border border-slate-200 p-3"><h3 class="text-sm font-black mb-2">Category Summary</h3><table class="w-full text-xs"><thead><tr class="text-slate-500"><th class="p-2 text-left">Category</th><th class="p-2 text-right">Total</th></tr></thead><tbody>${totalCategoryRows}</tbody></table></div><div class="rounded-xl border border-slate-200 p-3"><h3 class="text-sm font-black mb-2">Overall Summary</h3><div class="text-3xl font-black text-indigo-800">${totalCount.toLocaleString()}</div><div class="text-xs text-slate-500">Combined JD quantity for selected region and date range</div><div class="mt-3 text-xs font-bold text-slate-600">${sortedDates.length} date(s) · ${activeRegionalMode==='monthly'?'Monthly':'Daily'} view</div></div></div></div></div>`;
         }
 
@@ -4443,7 +4538,10 @@
             if (dateSelect) {
                 dateSelect.classList.toggle('hidden', currentTestType !== 'daily');
                 if (!activeOnuDate || !monthDates.includes(activeOnuDate)) activeOnuDate = monthDates[monthDates.length-1] || '';
-                dateSelect.innerHTML = monthDates.slice().reverse().map(d => `<option value="${d}" ${d===activeOnuDate?'selected':''}>${d}</option>`).join('') || '<option value="">No dates</option>';
+                dateSelect.value = activeOnuDate || '';
+                dateSelect.min = monthDates[0] || '';
+                dateSelect.max = monthDates[monthDates.length - 1] || '';
+                dateSelect.disabled = monthDates.length === 0;
             }
 
             if (currentOnuRegion !== 'All Region') {
@@ -4920,6 +5018,98 @@
             document.getElementById('password-reset-form').classList.add('hidden');
             document.getElementById('dashboard-login-form').classList.remove('hidden');
             document.querySelector('#login-overlay .mb-6 p').textContent = 'Please sign in to continue';
+        }
+
+        const IMPORT_HEADER_PROFILES = {
+            regional: {
+                kpi: ['date','name','daily jd','qty','mac'],
+                rma: ['date','mac','serial','issue on device','issue type qc']
+            },
+            inbound: {
+                inbound: ['date','regional','service type','cpe type','daily kpi','mac address'],
+                attendance: ['date','name']
+            },
+            qc: {
+                qc: ['onu serial','overall status','rx power','tx power']
+            }
+        };
+
+        function escapeImportHtml(value) {
+            return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        function normalizeImportHeader(value) {
+            return String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+        }
+
+        function findImportHeaderRow(matrix) {
+            let bestIndex = 0, bestScore = -1;
+            for (let i = 0; i < Math.min(matrix.length, 12); i++) {
+                const cells = (matrix[i] || []).map(normalizeImportHeader).filter(Boolean);
+                const score = cells.length + (cells.some(x => x === 'date') ? 3 : 0) + (cells.some(x => x.includes('mac') || x.includes('serial')) ? 2 : 0);
+                if (score > bestScore) { bestScore = score; bestIndex = i; }
+            }
+            return { index: bestIndex, headers: (matrix[bestIndex] || []).map(x => String(x || '').trim()) };
+        }
+
+        function validateImportHeaders(kind, headers) {
+            const normalized = headers.map(normalizeImportHeader);
+            const has = token => normalized.some(h => h === token || h.includes(token));
+            const checks = [];
+            const profile = IMPORT_HEADER_PROFILES[kind] || {};
+            Object.entries(profile).forEach(([label, required]) => {
+                const matched = required.filter(token => has(token));
+                const minimum = label === 'kpi' ? 4 : label === 'rma' ? 4 : label === 'inbound' ? 4 : label === 'attendance' ? 2 : 3;
+                checks.push({ label, ok: matched.length >= minimum, matched: matched.length, required: minimum, missing: required.filter(token => !has(token)) });
+            });
+            return checks;
+        }
+
+        async function previewImportWorkbook(input) {
+            const output = document.getElementById('import-preview-results');
+            if (!output) return;
+            const file = input && input.files && input.files[0];
+            if (!file) return;
+            if (!window.XLSX) {
+                output.innerHTML = '<div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-700">Excel preview library could not be loaded. Please check internet access and reload the dashboard.</div>';
+                return;
+            }
+            output.innerHTML = `<div class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-xs font-bold text-blue-800">Reading ${escapeImportHtml(file.name)}…</div>`;
+            try {
+                const buffer = await file.arrayBuffer();
+                const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
+                const kind = input.dataset.importKind || 'regional';
+                const sheetCards = [];
+                let workbookWarnings = [];
+                let detectedProfileCount = 0;
+                for (const sheetName of workbook.SheetNames) {
+                    const sheet = workbook.Sheets[sheetName];
+                    const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
+                    const headerInfo = findImportHeaderRow(matrix);
+                    const headers = headerInfo.headers;
+                    const dataRows = matrix.slice(headerInfo.index + 1).filter(row => (row || []).some(cell => String(cell ?? '').trim() !== ''));
+                    const checks = validateImportHeaders(kind, headers);
+                    const matchedChecks = checks.filter(c => c.ok);
+                    detectedProfileCount += matchedChecks.length;
+                    const dateIndex = headers.findIndex(h => normalizeImportHeader(h).includes('date') || normalizeImportHeader(h) === 'time');
+                    const dateValues = dateIndex >= 0 ? dataRows.map(row => parseLocalDate(row[dateIndex])).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d))) : [];
+                    const dateRange = dateValues.length ? `${dateValues.sort()[0]} to ${dateValues.sort()[dateValues.length-1]}` : 'Not detected';
+                    const keyIndex = headers.findIndex(h => /mac|serial|onu id|cpe id/i.test(h));
+                    const keys = keyIndex >= 0 ? dataRows.map(row => String(row[keyIndex] || '').trim().toLowerCase()).filter(Boolean) : [];
+                    const duplicateCount = keys.length - new Set(keys).size;
+                    const sampleRows = dataRows.slice(0, 4);
+                    const checkHtml = checks.map(c => `<div class="flex items-start justify-between gap-2 py-1"><span class="font-bold text-slate-700">${c.label.toUpperCase()}</span><span class="text-right ${c.ok?'text-emerald-700':'text-amber-700'} font-black">${c.ok?'Header OK':`Check headers (${c.matched}/${c.required})`}</span></div>`).join('');
+                    const sampleHeader = headers.slice(0, 7);
+                    const sampleHtml = sampleRows.length ? `<div class="overflow-x-auto mt-3"><table class="min-w-full text-[10px] border-collapse"><thead><tr>${sampleHeader.map(h=>`<th class="p-2 bg-slate-800 text-white text-left border border-slate-700">${escapeImportHtml(h)}</th>`).join('')}</tr></thead><tbody>${sampleRows.map(row=>`<tr>${sampleHeader.map((_,i)=>`<td class="p-2 border border-slate-200 text-slate-700">${escapeImportHtml(String(row[i] ?? '').slice(0,60))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="mt-3 text-xs text-slate-400">No data rows found.</div>';
+                    sheetCards.push(`<div class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-sm font-black text-slate-900">${escapeImportHtml(sheetName)}</h4><span class="rounded-full px-2.5 py-1 text-[10px] font-black ${dataRows.length?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-700'}">${dataRows.length.toLocaleString()} rows</span></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]"><div class="rounded-lg bg-slate-50 p-2"><div class="text-slate-500">Headers</div><div class="font-black text-slate-800">${headers.filter(Boolean).length}</div></div><div class="rounded-lg bg-slate-50 p-2"><div class="text-slate-500">Duplicates</div><div class="font-black ${duplicateCount?'text-amber-700':'text-emerald-700'}">${duplicateCount}</div></div><div class="rounded-lg bg-slate-50 p-2 col-span-2"><div class="text-slate-500">Date Range</div><div class="font-black text-slate-800">${dateRange}</div></div></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 divide-y sm:divide-y-0">${checkHtml}</div><div class="text-[10px] text-slate-500 break-words"><b>Header row:</b> ${headers.map(h=>String(h)).filter(Boolean).join(' · ') || 'Not detected'}</div>${sampleHtml}</div>`);
+                }
+                if (kind === 'regional' && detectedProfileCount < 2) workbookWarnings.push('Daily JD/KPI and RMA Repair header groups were not both detected. Please check the workbook sheets and header names.');
+                if (kind === 'inbound' && detectedProfileCount < 2) workbookWarnings.push('Daily Inbound and Team Attendance header groups were not both detected. Please check the workbook sheets and header names.');
+                if (kind === 'qc' && detectedProfileCount < 1) workbookWarnings.push('Expected QC headers were not detected. Please check the selected workbook.');
+                output.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><div class="flex flex-wrap items-center justify-between gap-2"><div><div class="text-sm font-black text-slate-900">${file.name}</div><div class="text-[11px] text-slate-500">${(file.size/1024).toFixed(1)} KB · ${workbook.SheetNames.length} sheet(s) · Local Preview</div></div><span class="rounded-full bg-blue-100 text-blue-800 px-3 py-1 text-[10px] font-black">PREVIEW ONLY</span></div></div>${workbookWarnings.map(w=>`<div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800">${w}</div>`).join('')}<div class="space-y-3">${sheetCards.join('')}</div>`;
+            } catch (error) {
+                output.innerHTML = `<div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-700">Could not read this workbook: ${String(error && error.message || error)}</div>`;
+            }
         }
 
         async function activateDashboardForUser(user) {
