@@ -5097,8 +5097,17 @@
                     const stageButton = document.createElement('button');
                     stageButton.type = 'button';
                     stageButton.className = 'mt-3 ml-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 text-xs font-black';
-                    stageButton.textContent = 'Parse & Stage YGN KPI / RMA (Test Only)';
-                    stageButton.onclick = () => stageYgnWorkbook(inputId, batchId);
+                    const isYgn = inputId === 'import-ygn-file';
+                    const isMdy = inputId === 'import-mdy-file';
+                    if (isYgn || isMdy) {
+                        stageButton.textContent = isYgn
+                            ? 'Parse & Stage YGN KPI / RMA (Test Only)'
+                            : 'Parse & Stage MDY KPI (Test Only)';
+                        stageButton.onclick = () => stageRegionalWorkbook(inputId, batchId);
+                    } else {
+                        stageButton.textContent = 'Upload saved. Staging for this file type is not enabled yet.';
+                        stageButton.disabled = true;
+                    }
                     status.insertAdjacentElement('afterend', stageButton);
                 }
             } catch (error) {
@@ -5107,9 +5116,10 @@
             }
         }
 
-        // YGN-only staging import. Keeps every source row (including repeated MACs
-        // and exact duplicate rows) and writes only to dashboard_import_rows.
-        async function stageYgnWorkbook(inputId, batchId) {
+        // Regional staging for YGN and MDY. Keeps every source row (including
+        // repeated MACs and exact duplicates) and writes only to dashboard_import_rows.
+        // YGN stages KPI + RMA; MDY stages KPI only (MDY RMA is not part of this import scope).
+        async function stageRegionalWorkbook(inputId, batchId) {
             const input = document.getElementById(inputId);
             const status = document.getElementById(`import-upload-status-${inputId}`);
             const setStatus = (message, isError = false) => {
@@ -5117,9 +5127,12 @@
                 status.className = `mt-2 text-xs font-bold ${isError ? 'text-rose-700' : 'text-slate-700'}`;
                 status.textContent = message;
             };
-            if (inputId !== 'import-ygn-file') {
-                return setStatus('ဒီအဆင့်မှာ YGN workbook ကိုသာ Stage လုပ်နိုင်ပါသေးတယ်။ MDY / Inbound / QC ကို နောက်အဆင့်မှာ သီးခြားစစ်ဆေးပါမယ်။', true);
+            const isYgn = inputId === 'import-ygn-file';
+            const isMdy = inputId === 'import-mdy-file';
+            if (!isYgn && !isMdy) {
+                return setStatus('ဒီအဆင့်မှာ YGN / MDY Regional workbook ကိုသာ Stage လုပ်နိုင်ပါသေးတယ်။ Inbound / QC ကို သီးခြားဆက်လုပ်ပါမယ်။', true);
             }
+            const sourceLabel = isYgn ? 'YGN' : 'MDY';
             const file = input && input.files && input.files[0];
             if (!file) return setStatus('Excel file ကို ပြန်ရွေးပေးပါ။', true);
             if (dashboardActiveRole !== 'admin' || dashboardHcScope !== 'ALL') {
@@ -5129,19 +5142,24 @@
 
             const stageButton = status && status.nextElementSibling;
             if (stageButton && stageButton.tagName === 'BUTTON') stageButton.disabled = true;
-            setStatus('YGN workbook ကို ပြန်ဖတ်ပြီး KPI / RMA staging rows ပြင်ဆင်နေပါတယ်…');
+            setStatus(`${sourceLabel} workbook ကို ပြန်ဖတ်ပြီး staging rows ပြင်ဆင်နေပါတယ်…`);
             try {
                 const buffer = await file.arrayBuffer();
                 const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
                 const pending = [];
                 let totalKpi = 0;
                 let totalRma = 0;
+                let skippedRma = 0;
                 for (const sheetName of workbook.SheetNames) {
                     const matrix = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: '', raw: false });
                     const headerInfo = findImportHeaderRow(matrix);
                     const headers = (headerInfo.headers || []).map(h => String(h ?? '').trim());
                     const profile = detectRegionalSheetProfile(sheetName, headers);
                     if (!['kpi', 'rma'].includes(profile)) continue;
+                    if (isMdy && profile === 'rma') {
+                        skippedRma += 1;
+                        continue;
+                    }
                     const checks = validateImportHeaders('regional', headers, [profile]);
                     if (!checks.some(c => c.label === profile && c.ok)) {
                         throw new Error(`${sheetName}: ${profile.toUpperCase()} header validation failed. Please review the Preview first.`);
@@ -5150,7 +5168,7 @@
                         .filter(entry => entry.matrixIndex > headerInfo.index && (entry.row || []).some(cell => String(cell ?? '').trim() !== ''));
                     for (const entry of dataEntries) {
                         const row = entry.row || [];
-                        // Store values as an array to preserve original column order and duplicate header names.
+                        // Arrays preserve source column order, blank header columns, and duplicate header names.
                         pending.push({
                             batch_id: batchId,
                             sheet_name: sheetName,
@@ -5163,24 +5181,27 @@
                     if (profile === 'kpi') totalKpi += dataEntries.length;
                     if (profile === 'rma') totalRma += dataEntries.length;
                 }
-                if (!totalKpi) throw new Error('YGN Daily JD/KPI sheet was not detected or contains no data rows.');
-                if (!totalRma) throw new Error('YGN RMA Repair sheet was not detected or contains no data rows. No staging rows were sent.');
+                if (!totalKpi) throw new Error(`${sourceLabel} Daily JD/KPI sheet was not detected or contains no data rows.`);
+                if (isYgn && !totalRma) throw new Error('YGN RMA Repair sheet was not detected or contains no data rows. No staging rows were sent.');
 
                 const chunkSize = 250;
-                let inserted = 0;
+                let attempted = 0;
                 for (let i = 0; i < pending.length; i += chunkSize) {
                     const chunk = pending.slice(i, i + chunkSize);
                     const { error } = await dashboardSupabase
                         .from('dashboard_import_rows')
                         .upsert(chunk, { onConflict: 'batch_id,sheet_name,row_number', ignoreDuplicates: true });
                     if (error) throw error;
-                    inserted += chunk.length;
-                    setStatus(`Staging… ${inserted.toLocaleString()} / ${pending.length.toLocaleString()} rows`);
+                    attempted += chunk.length;
+                    setStatus(`Staging… ${attempted.toLocaleString()} / ${pending.length.toLocaleString()} rows`);
                 }
-                setStatus(`Staging complete. KPI: ${totalKpi.toLocaleString()} rows · RMA: ${totalRma.toLocaleString()} rows · Total: ${inserted.toLocaleString()} rows. Repeated MACs and duplicate rows were preserved. Live Dashboard data was not changed.`);
+                const summary = isYgn
+                    ? `KPI: ${totalKpi.toLocaleString()} · RMA: ${totalRma.toLocaleString()}`
+                    : `KPI: ${totalKpi.toLocaleString()}${skippedRma ? ` · RMA sheet(s) skipped: ${skippedRma} (not in MDY import scope)` : ''}`;
+                setStatus(`${sourceLabel} staging complete. ${summary} · Total staged/processed: ${attempted.toLocaleString()} rows. Repeated MACs, blank values, and exact duplicate rows were preserved. Live Dashboard data was not changed.`);
             } catch (error) {
                 const message = String(error && (error.message || error.error_description) || error || 'Unknown error');
-                setStatus(`Staging Error: ${message}. If some chunks were saved, retry is safe; existing row numbers are skipped.`, true);
+                setStatus(`Staging Error: ${message}. If some chunks were saved, retry with the same batch; existing row numbers are skipped.`, true);
                 if (stageButton && stageButton.tagName === 'BUTTON') stageButton.disabled = false;
             }
         }
