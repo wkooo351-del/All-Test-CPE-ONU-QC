@@ -571,7 +571,7 @@
                     <button id="import-upload-btn" type="button" onclick="importSelectedFilesToSupabase()" disabled class="px-5 py-2.5 rounded-xl bg-slate-300 text-white text-xs font-black cursor-not-allowed">Import Validated Files to Database</button>
                     <span id="import-upload-status" class="text-xs font-bold text-slate-500">Preview ပြီးမှ Import လုပ်နိုင်ပါမယ်။</span>
                 </div>
-                <p class="text-xs text-slate-600 bg-amber-50 border border-amber-200 rounded-lg p-3 font-bold">Import Test Mode — Excel data ကို Supabase staging table ထဲသို့ သိမ်းဆည်းပါမယ်။ လက်ရှိ Google Sheets connection ကို မဖြုတ်သေးပါ။ Data validation အောင်မြင်ပြီးမှ Dashboard ကို Imported Data သို့ ပြောင်းပါမယ်။</p>
+                <p class="text-xs text-slate-600 bg-amber-50 border border-amber-200 rounded-lg p-3 font-bold">Imported Data Mode — Dashboard သည် Supabase ထဲသို့ Import လုပ်ထားသော Excel Data များကိုသာ ဖတ်ရှုပါမည်။ Import မရှိသော လများ/Sheet များတွင် Data မပြပါ။</p>
             </div>
         </div>
 
@@ -1274,38 +1274,17 @@
         }
 
         async function loadAndRender1hcDailyJdKpi() {
-            // Keep historical months on the existing Google Sheets source for now,
-            // but replace December 2026 rows with the validated Supabase staging batches.
-            let ygnRows = await fetchJdKpiSourceRows(
-                STAFF_SHEET_ID,
-                ["YGN-2026", "YGN 2026"],
-                ["YGN-2026", "YGN 2026", "Dec 26", "Nov 26", "Oct 26"]
-            );
-            let mdyRows = await fetchJdKpiSourceRows(
-                MDY_SHEET_ID,
-                ["MDY-2026", "MDY 2026"],
-                ["MDY-2026", "MDY 2026", "Dec 26", "Nov 26", "Oct 26", "Sep 26", "Aug 26"]
-            );
-
-            const [supabaseYgnDec, supabaseMdyDec] = await Promise.all([
-                fetchLatestSupabaseImportRows('YGN_2026', '26-Dec', 'kpi'),
-                fetchSupabaseImportRows('5111070c-faff-49b0-8c3f-02c1a5132c34', '26-Dec', 'kpi')
+            // Dashboard reads imported workbooks only. No Google Sheets fallback.
+            const [ygnRows, mdyRows, attRows] = await Promise.all([
+                fetchLatestSupabaseImportRowsForType('YGN_2026', 'kpi'),
+                fetchLatestSupabaseImportRowsForType('MDY_2026', 'kpi'),
+                fetchLatestSupabaseImportRows('DAILY_INBOUND_2026', 'Team KPI and Attendance', 'attendance')
             ]);
-            if (supabaseYgnDec.length) {
-                ygnRows = (ygnRows || []).filter(row => !String(parseLocalDate(getVal(row, ['Date'], 0))).startsWith('2026-12-'));
-                ygnRows.push(...supabaseYgnDec);
-            }
-            if (supabaseMdyDec.length) {
-                mdyRows = (mdyRows || []).filter(row => !String(parseLocalDate(getVal(row, ['Date'], 0))).startsWith('2026-12-'));
-                mdyRows.push(...supabaseMdyDec);
-            }
 
             jdKpiRawRowsBySource["YGN-2026"] = ygnRows || [];
             jdKpiRawRowsBySource["MDY-2026"] = mdyRows || [];
-
-            let attRows = await fetchLatestSupabaseImportRows('DAILY_INBOUND_2026', 'Team KPI and Attendance', 'attendance');
-            if (!attRows.length) attRows = await fetchFlexibleSheet(INBOUND_SHEET_ID, ["Team KPI and Attendance", "Team KPI and Attendence", "Attendance"]);
             teamAttendanceRawRows = attRows || [];
+            regionalRawRowsCache = { YGN: jdKpiRawRowsBySource["YGN-2026"], MYFO: jdKpiRawRowsBySource["MDY-2026"] };
 
             updateJdKpiSourceButtonsUI();
             updateJdKpiModeButtonsUI();
@@ -2716,56 +2695,9 @@
             });
         }
 
+        // Google Sheets source is intentionally disabled in this imported-data build.
+        // Keep the compatibility function so unrelated legacy callers fail closed with empty data.
         async function fetchGoogleSheetData(sheetId, sheetName = "") {
-            if (!sheetId || sheetId.includes("PASTE_")) return [];
-
-            if (!sheetName && sheetId === MDY_SHEET_ID && typeof MDY_PUB_ID !== "undefined" && MDY_PUB_ID) {
-                try {
-                    let csvUrl = `https://docs.google.com/spreadsheets/d/e/${MDY_PUB_ID}/pub?output=csv`;
-                    if (sheetName) csvUrl += `&sheet=${encodeURIComponent(sheetName)}`;
-                    const csvRes = await fetch(csvUrl);
-                    if (csvRes.ok) {
-                        const csvText = await csvRes.text();
-                        const lines = csvText.split(/\r?\n/).filter(l => l.trim() !== '');
-                        const parsedRows = lines.map(parseCsvLine);
-                        return rowsToSheetObjects(parsedRows);
-                    }
-                } catch (csvErr) {
-                    console.warn("CSV fetch fallback for MDY:", sheetName, csvErr);
-                }
-            }
-
-            try {
-                let url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:json`;
-                if (sheetName) url += `&sheet=${encodeURIComponent(sheetName)}`;
-                const res = await fetch(url);
-                if (res.ok) {
-                    const text = await res.text();
-                    if (text.startsWith('/*O_o*/')) {
-                        const json = JSON.parse(text.substring(47, text.length - 2));
-                        const colLabels = (json.table.cols || []).map(c => (c && c.label) ? String(c.label).trim() : '');
-                        const rows = json.table.rows.map(r => r.c ? r.c.map(cell => cell ? (cell.v !== null ? cell.v : '') : '') : []);
-                        if (rows.length > 0) {
-                            let headers = colLabels.some(l => l !== '') ? colLabels : rows[0].map(h => String(h).trim());
-                            let dataRows = colLabels.some(l => l !== '') ? rows : rows.slice(1);
-                            return dataRows.map(row => {
-                                let obj = {};
-                                headers.forEach((h, idx) => {
-                                    let keyName = h || `col_${idx}`;
-                                    obj[keyName] = row[idx];
-                                    obj[`col_${idx}`] = row[idx];
-                                });
-                                obj['_rawArray'] = row;
-                                obj['_headers'] = headers;
-                                return obj;
-                            });
-                        }
-                    }
-                }
-            } catch (err) {
-                console.warn("gviz fetch fallback for:", sheetId, sheetName);
-            }
-
             return [];
         }
 
@@ -3543,8 +3475,7 @@
         }
 
         async function loadAndRenderRmaRepairTab() {
-            let rows = await fetchLatestSupabaseImportRows('YGN_2026', 'RMA Repair', 'rma');
-            if (!rows.length) rows = await fetchFlexibleSheet(STAFF_SHEET_ID, ["RMA Repair", "RMA_Repair", "Repair"]);
+            const rows = await fetchLatestSupabaseImportRowsForType('YGN_2026', 'rma');
             rmaRepairRawRows = rows || [];
             renderRmaRepairView();
         }
@@ -3573,18 +3504,23 @@
 
         async function loadAllData() {
             await loadDashboardHcFromCloud();
-            let updatedEl = document.getElementById('last-updated');
-            if (updatedEl) updatedEl.innerText = 'Syncing...';
+            const updatedEl = document.getElementById('last-updated');
+            if (updatedEl) updatedEl.innerText = 'Syncing imported data...';
 
-            let octStaffRows = await fetchFlexibleSheet(STAFF_SHEET_ID, ["Oct 26", "Oct'26", "Oct", "Team KPI and Attendence"]);
-            staffGroupedDataByMonth["Oct'26"] = processStaffPivotRows(octStaffRows);
+            const [allKpiRows, allInboundRows] = await Promise.all([
+                Promise.all([
+                    fetchLatestSupabaseImportRowsForType('YGN_2026', 'kpi'),
+                    fetchLatestSupabaseImportRowsForType('MDY_2026', 'kpi')
+                ]).then(parts => parts.flat()),
+                fetchLatestSupabaseImportRowsForType('DAILY_INBOUND_2026', 'inbound')
+            ]);
 
-            let novStaffRows = await fetchFlexibleSheet(STAFF_SHEET_ID, ["Nov 26", "Nov'26", "Nov", "Team KPI and Attendence"]);
-            staffGroupedDataByMonth["Nov'26"] = processStaffPivotRows(novStaffRows);
-
-            let decStaffRows = await fetchMonthSheet(STAFF_SHEET_ID, ["Dec'26", "Dec 26", "December 26", "December", "Dec"]);
-            staffGroupedDataByMonth["Dec'26"] = processStaffPivotRows(decStaffRows);
-
+            // Months absent from imported workbooks intentionally remain empty.
+            const monthKeys = ["Oct'26", "Nov'26", "Dec'26"];
+            for (const monthKey of monthKeys) {
+                const monthRows = allKpiRows.filter(row => formatMonthKeyFromDate(parseLocalDate(getVal(row, ['Date'], 0))) === monthKey);
+                staffGroupedDataByMonth[monthKey] = processStaffPivotRows(monthRows);
+            }
             staffGroupedData = staffGroupedDataByMonth[activeStaffMonth] || {};
             populateStaffDateFilter();
             renderStaffModernDashboard();
@@ -3592,37 +3528,28 @@
             await loadAndRender1hcDailyJdKpi();
             renderStaffKpiView();
 
-            let octInboundRows = await fetchFlexibleSheet(INBOUND_SHEET_ID, ["Oct'26", "Oct 26", "Oct", "Sheet1"]);
-            inboundLiveDataByMonth["Oct'26"] = buildInboundMonthData(octInboundRows);
-
-            let novInboundRows = await fetchFlexibleSheet(INBOUND_SHEET_ID, ["Nov'26", "Nov 26", "Nov", "Sheet1"]);
-            inboundLiveDataByMonth["Nov'26"] = buildInboundMonthData(novInboundRows);
-
-            let decInboundRows = await fetchLatestSupabaseImportRows('DAILY_INBOUND_2026', '26-Dec', 'inbound');
-            if (!decInboundRows.length) {
-                console.warn('Supabase December Inbound data unavailable; using Google Sheets fallback.');
-                decInboundRows = await fetchMonthSheet(INBOUND_SHEET_ID, ["Dec'26", "Dec 26", "December 26", "December", "Dec"]);
+            for (const monthKey of monthKeys) {
+                const monthRows = allInboundRows.filter(row => formatMonthKeyFromDate(parseLocalDate(getVal(row, ['Date'], 0))) === monthKey);
+                inboundLiveDataByMonth[monthKey] = buildInboundMonthData(monthRows);
             }
-            inboundLiveDataByMonth["Dec'26"] = buildInboundMonthData(decInboundRows);
-
             inboundLiveData = inboundLiveDataByMonth[activeInboundMonth] || getEmptyInboundMonthStructure();
             renderInboundMonthCheckboxes();
             renderInboundWeek(activeInboundWeek);
 
-            regionalRawRowsCache = { YGN: null, MYFO: null };
+            regionalRawRowsCache = {
+                YGN: jdKpiRawRowsBySource["YGN-2026"] || [],
+                MYFO: jdKpiRawRowsBySource["MDY-2026"] || []
+            };
             await populateRegionalDateFilter();
             await renderRegionalKpiView();
             await renderQcTestView();
             await loadAndRenderRmaRepairTab();
 
             onuData.firstTest = await fetchLatestSupabaseImportRows('GRANFANA_QC_2026', 'First Test', 'qc');
-            if (!onuData.firstTest.length) onuData.firstTest = await fetchNamedSheetOnly(ONU_SS_ID, ["First Test", "First"]);
             onuData.secondTest = await fetchLatestSupabaseImportRows('GRANFANA_QC_2026', 'Second Test', 'qc');
-            if (!onuData.secondTest.length) onuData.secondTest = await fetchNamedSheetOnly(ONU_SS_ID, ["Second Test", "Second"]);
             onuData.exchangeTest = await fetchLatestSupabaseImportRows('GRANFANA_QC_2026', 'Exchange', 'qc');
-            if (!onuData.exchangeTest.length) onuData.exchangeTest = await fetchNamedSheetOnly(ONU_SS_ID, ["Exchange", "Exchange Devices"]);
 
-            if (updatedEl) updatedEl.innerText = 'Synced: ' + new Date().toLocaleTimeString();
+            if (updatedEl) updatedEl.innerText = 'Synced imported data: ' + new Date().toLocaleTimeString();
             updateOnuDashboard();
         }
 
@@ -3822,23 +3749,12 @@
         }
 
         async function getRegionalSheetRows(regionName) {
-            let cacheKey = regionName === 'MYFO' ? 'MYFO' : 'YGN';
-            if (regionalRawRowsCache[cacheKey]) {
-                return regionalRawRowsCache[cacheKey];
-            }
-            if (cacheKey === 'MYFO') {
-                let mdyRows = (jdKpiRawRowsBySource["MDY-2026"] && jdKpiRawRowsBySource["MDY-2026"].length > 0)
-                    ? jdKpiRawRowsBySource["MDY-2026"]
-                    : await fetchFlexibleSheet(MDY_SHEET_ID, ["MDY-2026", "MDY 2026", "Dec 26", "Nov 26", "Oct 26", "Sep 26", "Aug 26"]);
-                regionalRawRowsCache['MYFO'] = mdyRows || [];
-                return regionalRawRowsCache['MYFO'];
-            } else {
-                let ygnRows = (jdKpiRawRowsBySource["YGN-2026"] && jdKpiRawRowsBySource["YGN-2026"].length > 0)
-                    ? jdKpiRawRowsBySource["YGN-2026"]
-                    : await fetchFlexibleSheet(STAFF_SHEET_ID, ["YGN-2026", "YGN 2026", "Dec 26", "Nov 26", "Oct 26"]);
-                regionalRawRowsCache['YGN'] = ygnRows || [];
-                return regionalRawRowsCache['YGN'];
-            }
+            const cacheKey = regionName === 'MYFO' ? 'MYFO' : 'YGN';
+            if (regionalRawRowsCache[cacheKey]) return regionalRawRowsCache[cacheKey];
+            const sourceKey = cacheKey === 'MYFO' ? 'MDY-2026' : 'YGN-2026';
+            const rows = jdKpiRawRowsBySource[sourceKey] || [];
+            regionalRawRowsCache[cacheKey] = rows;
+            return rows;
         }
 
         async function populateRegionalDateFilter() {
@@ -5121,6 +5037,69 @@
             const latestBatch = Array.isArray(data) && data.length ? data[0] : null;
             if (!latestBatch || !latestBatch.id) return [];
             return fetchSupabaseImportRows(latestBatch.id, sheetName, recordType);
+        }
+
+        // Read every sheet of a record type from the newest imported workbook.
+        // This avoids stale hard-coded batch IDs and supports workbooks with annual/month tabs.
+        async function fetchLatestSupabaseImportRowsForType(sourceKey, recordType) {
+            const { data, error } = await dashboardSupabase
+                .from('dashboard_import_batches')
+                .select('id, created_at')
+                .eq('source_key', sourceKey)
+                .order('created_at', { ascending: false })
+                .limit(1);
+            if (error) {
+                console.error('Supabase batch lookup failed:', sourceKey, error.message);
+                return [];
+            }
+            const batch = Array.isArray(data) && data.length ? data[0] : null;
+            if (!batch?.id) return [];
+
+            const pageSize = 1000;
+            let offset = 0;
+            const output = [];
+            while (true) {
+                const { data: pageData, error: rowsError } = await dashboardSupabase
+                    .from('dashboard_import_rows')
+                    .select('row_number, headers, row_data, sheet_name')
+                    .eq('batch_id', batch.id)
+                    .eq('record_type', recordType)
+                    .order('sheet_name', { ascending: true })
+                    .order('row_number', { ascending: true })
+                    .range(offset, offset + pageSize - 1);
+                if (rowsError) {
+                    console.error('Supabase import read failed:', sourceKey, recordType, rowsError.message);
+                    return [];
+                }
+                const page = Array.isArray(pageData) ? pageData : [];
+                for (const item of page) {
+                    const headers = Array.isArray(item.headers) ? item.headers : [];
+                    const values = Array.isArray(item.row_data) ? item.row_data : [];
+                    if (!headers.length || !values.length) continue;
+                    if (headers.length === values.length && headers.every((h, i) => String(h ?? '') === String(values[i] ?? ''))) continue;
+                    output.push({ _headers: headers, _rawArray: values, _sourceRowNumber: item.row_number, _sheetName: item.sheet_name || '' });
+                }
+                if (page.length < pageSize) break;
+                offset += pageSize;
+            }
+
+            // Annual and month-specific tabs can contain the same record. Keep one copy.
+            if (recordType === 'kpi') {
+                const seen = new Set();
+                return output.filter(row => {
+                    const key = [
+                        parseLocalDate(getVal(row, ['Date'], 0)),
+                        String(getVal(row, ['Name', 'Employee', 'Staff Name'], 1) || '').trim().toLowerCase(),
+                        normalizeJdKey(getVal(row, ['Daily JD', 'Daily (JD)', 'JD', 'Daily'], 4)),
+                        String(getVal(row, ['QTY', 'Qty', 'Quantity', 'KPI', 'Total'], 3) || '').trim(),
+                        String(getVal(row, ['MAC', 'Mac Address'], 5) || '').trim().toLowerCase()
+                    ].join('|');
+                    if (seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                });
+            }
+            return output;
         }
 
         // Read staged import rows in pages (Supabase defaults to a limited result set).
