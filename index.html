@@ -5468,9 +5468,32 @@
                 if (sessionError || !user) throw new Error('Login session မတွေ့ပါ။ ပြန် Login ဝင်ပြီး စမ်းပါ။');
 
                 for (const payload of payloads) {
-                    const batchId = window.crypto.randomUUID();
                     const sourceKey = sourceMap[payload.sourceKey];
                     if (!sourceKey) throw new Error(`Unknown source: ${payload.sourceKey}`);
+
+                    // Warn before staging a likely repeat of the same source workbook.
+                    // Existing batches are never deleted or overwritten by this importer.
+                    const { data: matchingBatches, error: duplicateCheckError } = await dashboardSupabase
+                        .from('dashboard_import_batches')
+                        .select('id')
+                        .eq('source_key', sourceKey)
+                        .eq('original_filename', payload.fileName)
+                        .eq('file_size_bytes', Number(payload.fileSize || 0))
+                        .limit(1);
+                    if (duplicateCheckError) {
+                        throw new Error(`Duplicate check failed for ${payload.sourceKey}: ${duplicateCheckError.message}. No new batch was uploaded.`);
+                    }
+                    if (matchingBatches && matchingBatches.length) {
+                        const proceed = window.confirm(
+                            `${payload.fileName} (${payload.sourceKey}) with the same filename and file size is already in Supabase.\n\nDo you want to upload another batch anyway? Existing batches will not be deleted.`
+                        );
+                        if (!proceed) {
+                            if (status) status.textContent = `Skipped ${payload.sourceKey}: matching workbook batch already exists. Existing data was not changed.`;
+                            continue;
+                        }
+                    }
+
+                    const batchId = window.crypto.randomUUID();
                     const safeName = String(payload.fileName || 'workbook.xlsx').replace(/[^a-zA-Z0-9._-]/g, '_').slice(-120) || 'workbook.xlsx';
                     const storagePath = `${user.id}/${batchId}/${safeName}`;
                     let uploadedToStorage = false;
@@ -5507,13 +5530,17 @@
 
                         for (const sheet of payload.sheets) {
                             if (!sheet.rows || !sheet.rows.length) continue;
-                            // The staging table permits only kpi, rma, or other.
-                            const allowedRecordType = ['kpi', 'rma'].includes(String(sheet.recordType || '').toLowerCase())
-                                ? String(sheet.recordType).toLowerCase() : 'other';
+                            // Keep the validated sheet classification intact. The database
+                            // constraint supports kpi, rma, other, qc, inbound, and attendance.
+                            const allowedRecordTypes = ['kpi', 'rma', 'other', 'qc', 'inbound', 'attendance'];
+                            const recordType = String(sheet.recordType || '').toLowerCase();
+                            if (!allowedRecordTypes.includes(recordType)) {
+                                throw new Error(`${payload.sourceKey} / ${sheet.sheetName}: unsupported record type "${recordType}". Preview the workbook again.`);
+                            }
                             const records = sheet.rows.map((row, index) => ({
                                 batch_id: batchId,
                                 sheet_name: sheet.sheetName,
-                                record_type: allowedRecordType,
+                                record_type: recordType,
                                 row_number: sheet.headerRow + index + 1,
                                 headers: sheet.headers,
                                 row_data: sheet.headers.map((_, columnIndex) => row[columnIndex] ?? '')
@@ -5537,11 +5564,17 @@
                 }
 
                 const total = completed.reduce((sum, item) => sum + item.rowCount, 0);
-                if (status) status.textContent = `Import staging အောင်မြင်ပါပြီ · ${completed.length} workbook(s) · ${total.toLocaleString()} rows · Batch metadata နှင့် Excel file ကိုပါ သိမ်းပြီးပါပြီ။`;
-                const output = document.getElementById('import-preview-results');
-                if (output) output.insertAdjacentHTML('afterbegin', `<div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-black text-emerald-800">Database staging successful: ${completed.map(item => `${escapeImportHtml(item.sourceKey)} ${item.rowCount.toLocaleString()} rows · ${escapeImportHtml(item.batchId)}`).join(' · ')}</div>`);
-                pendingImportPayloads = {};
-                document.querySelectorAll('#section-import input[type="file"]').forEach(input => { input.value = ''; });
+                if (completed.length) {
+                    if (status) status.textContent = `Import staging အောင်မြင်ပါပြီ · ${completed.length} workbook(s) · ${total.toLocaleString()} rows · Batch metadata နှင့် Excel file ကိုပါ သိမ်းပြီးပါပြီ။`;
+                    const output = document.getElementById('import-preview-results');
+                    if (output) output.insertAdjacentHTML('afterbegin', `<div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-black text-emerald-800">Database staging successful: ${completed.map(item => `${escapeImportHtml(item.sourceKey)} ${item.rowCount.toLocaleString()} rows · ${escapeImportHtml(item.batchId)}`).join(' · ')}</div>`);
+                } else if (status && !String(status.textContent || '').startsWith('Skipped ')) {
+                    status.textContent = 'No new workbook was uploaded. Existing batches were left unchanged.';
+                }
+                if (completed.length || !Object.keys(pendingImportPayloads).length) {
+                    pendingImportPayloads = {};
+                    document.querySelectorAll('#section-import input[type="file"]').forEach(input => { input.value = ''; });
+                }
             } catch (error) {
                 console.error('Dashboard Excel import failed:', error);
                 if (status && !String(status.textContent || '').startsWith('Import မအောင်မြင်ပါ:')) {
