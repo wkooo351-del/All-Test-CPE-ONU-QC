@@ -5419,7 +5419,7 @@
                 if (kind === 'regional' && detectedProfileCount < 2) workbookWarnings.push('Daily JD/KPI and RMA Repair header groups were not both detected. Only matched sheets will be staged.');
                 if (kind === 'inbound' && detectedProfileCount < 2) workbookWarnings.push('Daily Inbound and Team Attendance header groups were not both detected. Only matched sheets will be staged.');
                 if (kind === 'qc' && detectedProfileCount < 1) workbookWarnings.push('Expected QC headers were not detected. Please check the selected workbook.');
-                pendingImportPayloads[sourceKey] = { sourceKey, fileName: file.name, kind, sheets: parsedSheets, totalRows, fileSize: file.size };
+                pendingImportPayloads[sourceKey] = { sourceKey, fileName: file.name, kind, sheets: parsedSheets, totalRows, fileSize: file.size, file };
                 const status = document.getElementById('import-upload-status');
                 if (status) status.textContent = `${Object.keys(pendingImportPayloads).length} source file(s) ready · ${Object.values(pendingImportPayloads).reduce((sum, item) => sum + (item.totalRows || 0), 0).toLocaleString()} rows detected`;
                 updateImportUploadButton();
@@ -5434,8 +5434,8 @@
         async function importSelectedFilesToSupabase() {
             const status = document.getElementById('import-upload-status');
             if (importUploadInProgress) return;
-            if (String(dashboardActiveRole || '').toLowerCase() !== 'admin') {
-                if (status) status.textContent = 'Admin account ဖြင့် Login ဝင်ပြီးမှ Import လုပ်နိုင်ပါမယ်။';
+            if (String(dashboardActiveRole || '').toLowerCase() !== 'admin' || String(dashboardHcScope || '').toUpperCase() !== 'ALL') {
+                if (status) status.textContent = 'Admin (ALL) account ဖြင့် Login ဝင်ပြီးမှ Import လုပ်နိုင်ပါမယ်။';
                 return;
             }
             const payloads = Object.values(pendingImportPayloads).filter(payload => (payload.sheets || []).some(sheet => sheet.rows && sheet.rows.length));
@@ -5447,56 +5447,102 @@
                 if (status) status.textContent = 'Secure batch ID မဖန်တီးနိုင်ပါ။ Updated browser ဖြင့် ပြန်ဖွင့်ပါ။';
                 return;
             }
+
+            const sourceMap = {
+                YGN: 'YGN_2026',
+                MDY: 'MDY_2026',
+                INBOUND: 'DAILY_INBOUND_2026',
+                QC: 'GRANFANA_QC_2026'
+            };
+            const bucket = 'dashboard-import-test';
             importUploadInProgress = true;
             updateImportUploadButton();
-            let completed = [];
+            const completed = [];
             try {
+                const { data: sessionData, error: sessionError } = await dashboardSupabase.auth.getSession();
+                const user = sessionData && sessionData.session && sessionData.session.user;
+                if (sessionError || !user) throw new Error('Login session မတွေ့ပါ။ ပြန် Login ဝင်ပြီး စမ်းပါ။');
+
                 for (const payload of payloads) {
                     const batchId = window.crypto.randomUUID();
+                    const sourceKey = sourceMap[payload.sourceKey];
+                    if (!sourceKey) throw new Error(`Unknown source: ${payload.sourceKey}`);
+                    const safeName = String(payload.fileName || 'workbook.xlsx').replace(/[^a-zA-Z0-9._-]/g, '_').slice(-120) || 'workbook.xlsx';
+                    const storagePath = `${user.id}/${batchId}/${safeName}`;
+                    let uploadedToStorage = false;
+                    let batchCreated = false;
                     let insertedCount = 0;
-                    const manifestSheets = [];
-                    for (const sheet of payload.sheets) {
-                        if (!sheet.rows || !sheet.rows.length) continue;
-                        manifestSheets.push({ sheet_name: sheet.sheetName, record_type: sheet.recordType, row_count: sheet.rows.length });
-                        const records = sheet.rows.map((row, index) => ({
-                            batch_id: batchId,
-                            sheet_name: sheet.sheetName,
-                            record_type: sheet.recordType,
-                            row_number: sheet.headerRow + index + 1,
-                            headers: sheet.headers,
-                            row_data: sheet.headers.map((_, columnIndex) => row[columnIndex] ?? '')
-                        }));
-                        for (let offset = 0; offset < records.length; offset += 500) {
-                            const chunk = records.slice(offset, offset + 500);
-                            const { error } = await dashboardSupabase.from('dashboard_import_rows').insert(chunk);
-                            if (error) throw new Error(`${payload.sourceKey} / ${sheet.sheetName}: ${error.message}`);
-                            insertedCount += chunk.length;
-                            if (status) status.textContent = `Uploading ${payload.sourceKey}: ${insertedCount.toLocaleString()} / ${payload.totalRows.toLocaleString()} rows…`;
+                    try {
+                        if (status) status.textContent = `Uploading original file: ${payload.sourceKey}…`;
+                        const { data: uploaded, error: uploadError } = await dashboardSupabase.storage
+                            .from(bucket)
+                            .upload(storagePath, payload.file, {
+                                cacheControl: '3600',
+                                contentType: payload.file && payload.file.type ? payload.file.type : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                                upsert: false
+                            });
+                        if (uploadError) throw uploadError;
+                        uploadedToStorage = true;
+
+                        // Create the parent batch first. dashboard_import_rows.batch_id has
+                        // a foreign key to dashboard_import_batches.id.
+                        const { error: batchError } = await dashboardSupabase
+                            .from('dashboard_import_batches')
+                            .insert({
+                                id: batchId,
+                                uploaded_by: user.id,
+                                source_key: sourceKey,
+                                original_filename: payload.fileName,
+                                file_size_bytes: Number(payload.fileSize || (payload.file && payload.file.size) || 0),
+                                storage_bucket: bucket,
+                                storage_path: uploaded && uploaded.path ? uploaded.path : storagePath,
+                                status: 'uploaded_for_test'
+                            });
+                        if (batchError) throw batchError;
+                        batchCreated = true;
+
+                        for (const sheet of payload.sheets) {
+                            if (!sheet.rows || !sheet.rows.length) continue;
+                            // The staging table permits only kpi, rma, or other.
+                            const allowedRecordType = ['kpi', 'rma'].includes(String(sheet.recordType || '').toLowerCase())
+                                ? String(sheet.recordType).toLowerCase() : 'other';
+                            const records = sheet.rows.map((row, index) => ({
+                                batch_id: batchId,
+                                sheet_name: sheet.sheetName,
+                                record_type: allowedRecordType,
+                                row_number: sheet.headerRow + index + 1,
+                                headers: sheet.headers,
+                                row_data: sheet.headers.map((_, columnIndex) => row[columnIndex] ?? '')
+                            }));
+                            for (let offset = 0; offset < records.length; offset += 500) {
+                                const chunk = records.slice(offset, offset + 500);
+                                const { error } = await dashboardSupabase.from('dashboard_import_rows').insert(chunk);
+                                if (error) throw new Error(`${payload.sourceKey} / ${sheet.sheetName}: ${error.message}`);
+                                insertedCount += chunk.length;
+                                if (status) status.textContent = `Uploading ${payload.sourceKey}: ${insertedCount.toLocaleString()} / ${payload.totalRows.toLocaleString()} rows…`;
+                            }
                         }
+                        completed.push({ sourceKey: payload.sourceKey, batchId, rowCount: insertedCount });
+                    } catch (batchFailure) {
+                        // Keep the parent/file if any rows may already have been staged so the
+                        // admin can inspect this batch instead of silently losing partial data.
+                        const detail = String(batchFailure && batchFailure.message || batchFailure);
+                        if (status) status.textContent = `Import မအောင်မြင်ပါ: ${payload.sourceKey}: ${detail}. Batch ID: ${batchId}. ထပ်မတင်ခင် Supabase ထဲမှာ Batch ကို စစ်ဆေးပါ။`;
+                        throw new Error(`${payload.sourceKey} (Batch ${batchId}): ${detail}`);
                     }
-                    // Publish a manifest only after every data chunk for this workbook succeeds.
-                    const manifest = {
-                        batch_id: batchId,
-                        sheet_name: '__manifest__',
-                        record_type: 'manifest',
-                        row_number: 0,
-                        headers: ['source_key', 'file_name', 'imported_at', 'total_rows', 'sheets'],
-                        row_data: [payload.sourceKey, payload.fileName, new Date().toISOString(), insertedCount, JSON.stringify(manifestSheets)]
-                    };
-                    const { error: manifestError } = await dashboardSupabase.from('dashboard_import_rows').insert(manifest);
-                    if (manifestError) throw new Error(`${payload.sourceKey} manifest: ${manifestError.message}`);
-                    completed.push({ sourceKey: payload.sourceKey, batchId, rowCount: insertedCount });
                 }
+
                 const total = completed.reduce((sum, item) => sum + item.rowCount, 0);
-                if (status) status.textContent = `Import အောင်မြင်ပါပြီ · ${completed.length} workbook(s) · ${total.toLocaleString()} rows · Database staging ထဲ သိမ်းပြီးပါပြီ။`;
+                if (status) status.textContent = `Import staging အောင်မြင်ပါပြီ · ${completed.length} workbook(s) · ${total.toLocaleString()} rows · Batch metadata နှင့် Excel file ကိုပါ သိမ်းပြီးပါပြီ။`;
                 const output = document.getElementById('import-preview-results');
-                if (output) output.insertAdjacentHTML('afterbegin', `<div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-black text-emerald-800">Database import successful: ${completed.map(item => `${escapeImportHtml(item.sourceKey)} ${item.rowCount.toLocaleString()} rows`).join(' · ')}</div>`);
-                // Clear the in-memory selection after successful upload to prevent accidental duplicate submission.
+                if (output) output.insertAdjacentHTML('afterbegin', `<div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-black text-emerald-800">Database staging successful: ${completed.map(item => `${escapeImportHtml(item.sourceKey)} ${item.rowCount.toLocaleString()} rows · ${escapeImportHtml(item.batchId)}`).join(' · ')}</div>`);
                 pendingImportPayloads = {};
                 document.querySelectorAll('#section-import input[type="file"]').forEach(input => { input.value = ''; });
             } catch (error) {
                 console.error('Dashboard Excel import failed:', error);
-                if (status) status.textContent = `Import မအောင်မြင်ပါ: ${String(error && error.message || error)}. တစ်စိတ်တစ်ပိုင်းတင်ပြီးနိုင်သဖြင့် Batch ကို စစ်ဆေးပြီးမှ ထပ်တင်ပါ။`;
+                if (status && !String(status.textContent || '').startsWith('Import မအောင်မြင်ပါ:')) {
+                    status.textContent = `Import မအောင်မြင်ပါ: ${String(error && error.message || error)}. တစ်စိတ်တစ်ပိုင်းတင်ပြီးနိုင်သဖြင့် Batch ကို စစ်ဆေးပြီးမှ ထပ်တင်ပါ။`;
+                }
             } finally {
                 importUploadInProgress = false;
                 updateImportUploadButton();
