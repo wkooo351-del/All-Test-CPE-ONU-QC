@@ -5486,7 +5486,7 @@
                     }
                     if (matchingBatches && matchingBatches.length) {
                         const proceed = window.confirm(
-                            `${payload.fileName} (${payload.sourceKey}) with the same filename and file size is already in Supabase.\n\nDo you want to upload another batch anyway? Existing batches will not be deleted.`
+                            `${payload.fileName} (${payload.sourceKey}) with the same filename and file size is already in Supabase.\n\nDo you want to upload another batch anyway? This check compares filename + file size (not file contents). Existing batches will not be deleted.`
                         );
                         if (!proceed) {
                             if (status) status.textContent = `Skipped ${payload.sourceKey}: matching workbook batch already exists. Existing data was not changed.`;
@@ -5566,9 +5566,13 @@
 
                 const total = completed.reduce((sum, item) => sum + item.rowCount, 0);
                 if (completed.length) {
-                    if (status) status.textContent = `Import staging အောင်မြင်ပါပြီ · ${completed.length} workbook(s) · ${total.toLocaleString()} rows · Batch metadata နှင့် Excel file ကိုပါ သိမ်းပြီးပါပြီ။`;
+                    if (status) status.textContent = `Import staging အောင်မြင်ပါပြီ · ${completed.length} workbook(s) · ${total.toLocaleString()} rows · Dashboard ကို Refresh လုပ်နေပါသည်…`;
                     const output = document.getElementById('import-preview-results');
                     if (output) output.insertAdjacentHTML('afterbegin', `<div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-black text-emerald-800">Database staging successful: ${completed.map(item => `${escapeImportHtml(item.sourceKey)} ${item.rowCount.toLocaleString()} rows · ${escapeImportHtml(item.batchId)}`).join(' · ')}</div>`);
+                    // Immediately reload from Supabase after a successful import so the
+                    // administrator can verify the newly imported batch without a manual refresh.
+                    await handleManualRefresh();
+                    if (status) status.textContent = `Import + Dashboard Refresh အောင်မြင်ပါပြီ · ${completed.length} workbook(s) · ${total.toLocaleString()} rows · Data ကို Supabase မှ ပြန်ဖတ်ပြီးပါပြီ။`;
                 } else if (status && !String(status.textContent || '').startsWith('Skipped ')) {
                     status.textContent = 'No new workbook was uploaded. Existing batches were left unchanged.';
                 }
