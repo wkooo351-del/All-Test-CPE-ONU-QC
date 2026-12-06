@@ -567,7 +567,11 @@
                 <div id="import-preview-results" class="space-y-4">
                     <div class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-xs text-slate-500">Excel file ရွေးချယ်ပါ။ Sheet / Header / Row Count / Date Range / Duplicate စစ်ဆေးမှုကို Browser ထဲမှာ Preview ပြပေးပါမယ်။</div>
                 </div>
-                <p class="text-xs text-slate-600 bg-amber-50 border border-amber-200 rounded-lg p-3 font-bold">Preview &amp; Validation Mode သာဖြစ်ပါတယ်။ ဒီအဆင့်မှာ Supabase သို့မဟုတ် Google Sheets ထဲ Data Upload / Import မလုပ်ပါ။</p>
+                <div class="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
+                    <button id="import-upload-btn" type="button" onclick="importSelectedFilesToSupabase()" disabled class="px-5 py-2.5 rounded-xl bg-slate-300 text-white text-xs font-black cursor-not-allowed">Import Validated Files to Database</button>
+                    <span id="import-upload-status" class="text-xs font-bold text-slate-500">Preview ပြီးမှ Import လုပ်နိုင်ပါမယ်။</span>
+                </div>
+                <p class="text-xs text-slate-600 bg-amber-50 border border-amber-200 rounded-lg p-3 font-bold">Import Test Mode — Excel data ကို Supabase staging table ထဲသို့ သိမ်းဆည်းပါမယ်။ လက်ရှိ Google Sheets connection ကို မဖြုတ်သေးပါ။ Data validation အောင်မြင်ပြီးမှ Dashboard ကို Imported Data သို့ ပြောင်းပါမယ်။</p>
             </div>
         </div>
 
@@ -5285,6 +5289,10 @@
             document.querySelector('#login-overlay .mb-6 p').textContent = 'Please sign in to continue';
         }
 
+        // Validated workbook payloads are kept in memory until the Admin confirms the import.
+        let pendingImportPayloads = {};
+        let importUploadInProgress = false;
+
         const IMPORT_HEADER_PROFILES = {
             regional: {
                 kpi: ['date','name','daily jd','qty','mac'],
@@ -5330,6 +5338,30 @@
             return checks;
         }
 
+        function classifyImportSheet(kind, headers) {
+            const checks = validateImportHeaders(kind, headers);
+            const matched = checks.filter(check => check.ok).sort((a, b) => b.matched - a.matched);
+            return matched.length ? matched[0].label : '';
+        }
+
+        function updateImportUploadButton() {
+            const btn = document.getElementById('import-upload-btn');
+            if (!btn) return;
+            const hasRows = Object.values(pendingImportPayloads).some(payload =>
+                (payload.sheets || []).some(sheet => sheet.rows && sheet.rows.length)
+            );
+            const isAdmin = String(dashboardActiveRole || '').toLowerCase() === 'admin';
+            const enabled = hasRows && isAdmin && !importUploadInProgress;
+            btn.disabled = !enabled;
+            btn.className = enabled
+                ? 'px-5 py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-black shadow-sm transition'
+                : 'px-5 py-2.5 rounded-xl bg-slate-300 text-white text-xs font-black cursor-not-allowed';
+            if (!isAdmin) {
+                const status = document.getElementById('import-upload-status');
+                if (status) status.textContent = 'Admin account ဖြင့် Login ဝင်ပြီးမှ Import လုပ်နိုင်ပါမယ်။';
+            }
+        }
+
         async function previewImportWorkbook(input) {
             const output = document.getElementById('import-preview-results');
             if (!output) return;
@@ -5339,14 +5371,24 @@
                 output.innerHTML = '<div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-700">Excel preview library could not be loaded. Please check internet access and reload the dashboard.</div>';
                 return;
             }
+            const sourceKey = input.id === 'import-ygn-file' ? 'YGN'
+                : input.id === 'import-mdy-file' ? 'MDY'
+                : input.id === 'import-inbound-file' ? 'INBOUND'
+                : input.id === 'import-qc-file' ? 'QC' : '';
+            if (!sourceKey) {
+                output.innerHTML = '<div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-700">Unknown import source. Please use one of the four import fields.</div>';
+                return;
+            }
             output.innerHTML = `<div class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-xs font-bold text-blue-800">Reading ${escapeImportHtml(file.name)}…</div>`;
             try {
                 const buffer = await file.arrayBuffer();
                 const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
                 const kind = input.dataset.importKind || 'regional';
                 const sheetCards = [];
+                const parsedSheets = [];
                 let workbookWarnings = [];
                 let detectedProfileCount = 0;
+                let totalRows = 0;
                 for (const sheetName of workbook.SheetNames) {
                     const sheet = workbook.Sheets[sheetName];
                     const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
@@ -5354,26 +5396,110 @@
                     const headers = headerInfo.headers;
                     const dataRows = matrix.slice(headerInfo.index + 1).filter(row => (row || []).some(cell => String(cell ?? '').trim() !== ''));
                     const checks = validateImportHeaders(kind, headers);
-                    const matchedChecks = checks.filter(c => c.ok);
-                    detectedProfileCount += matchedChecks.length;
+                    const recordType = classifyImportSheet(kind, headers);
+                    if (recordType && dataRows.length) {
+                        parsedSheets.push({ sheetName, recordType, headers, rows: dataRows, headerRow: headerInfo.index + 1 });
+                        detectedProfileCount++;
+                        totalRows += dataRows.length;
+                    }
                     const dateIndex = headers.findIndex(h => normalizeImportHeader(h).includes('date') || normalizeImportHeader(h) === 'time');
                     const dateValues = dateIndex >= 0 ? dataRows.map(row => parseLocalDate(row[dateIndex])).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d))) : [];
-                    const dateRange = dateValues.length ? `${dateValues.sort()[0]} to ${dateValues.sort()[dateValues.length-1]}` : 'Not detected';
+                    const sortedDates = dateValues.slice().sort();
+                    const dateRange = sortedDates.length ? `${sortedDates[0]} to ${sortedDates[sortedDates.length - 1]}` : 'Not detected';
                     const keyIndex = headers.findIndex(h => /mac|serial|onu id|cpe id/i.test(h));
                     const keys = keyIndex >= 0 ? dataRows.map(row => String(row[keyIndex] || '').trim().toLowerCase()).filter(Boolean) : [];
                     const duplicateCount = keys.length - new Set(keys).size;
                     const sampleRows = dataRows.slice(0, 4);
-                    const checkHtml = checks.map(c => `<div class="flex items-start justify-between gap-2 py-1"><span class="font-bold text-slate-700">${c.label.toUpperCase()}</span><span class="text-right ${c.ok?'text-emerald-700':'text-amber-700'} font-black">${c.ok?'Header OK':`Check headers (${c.matched}/${c.required})`}</span></div>`).join('');
+                    const checkHtml = checks.map(c => `<div class="flex items-start justify-between gap-2 py-1"><span class="font-bold text-slate-700">${escapeImportHtml(c.label.toUpperCase())}</span><span class="text-right ${c.ok?'text-emerald-700':'text-amber-700'} font-black">${c.ok?'Header OK':`Check headers (${c.matched}/${c.required})`}</span></div>`).join('');
                     const sampleHeader = headers.slice(0, 7);
                     const sampleHtml = sampleRows.length ? `<div class="overflow-x-auto mt-3"><table class="min-w-full text-[10px] border-collapse"><thead><tr>${sampleHeader.map(h=>`<th class="p-2 bg-slate-800 text-white text-left border border-slate-700">${escapeImportHtml(h)}</th>`).join('')}</tr></thead><tbody>${sampleRows.map(row=>`<tr>${sampleHeader.map((_,i)=>`<td class="p-2 border border-slate-200 text-slate-700">${escapeImportHtml(String(row[i] ?? '').slice(0,60))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '<div class="mt-3 text-xs text-slate-400">No data rows found.</div>';
-                    sheetCards.push(`<div class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-sm font-black text-slate-900">${escapeImportHtml(sheetName)}</h4><span class="rounded-full px-2.5 py-1 text-[10px] font-black ${dataRows.length?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-700'}">${dataRows.length.toLocaleString()} rows</span></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]"><div class="rounded-lg bg-slate-50 p-2"><div class="text-slate-500">Headers</div><div class="font-black text-slate-800">${headers.filter(Boolean).length}</div></div><div class="rounded-lg bg-slate-50 p-2"><div class="text-slate-500">Duplicates</div><div class="font-black ${duplicateCount?'text-amber-700':'text-emerald-700'}">${duplicateCount}</div></div><div class="rounded-lg bg-slate-50 p-2 col-span-2"><div class="text-slate-500">Date Range</div><div class="font-black text-slate-800">${dateRange}</div></div></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 divide-y sm:divide-y-0">${checkHtml}</div><div class="text-[10px] text-slate-500 break-words"><b>Header row:</b> ${headers.map(h=>String(h)).filter(Boolean).join(' · ') || 'Not detected'}</div>${sampleHtml}</div>`);
+                    const classification = recordType ? `<span class="rounded-full px-2.5 py-1 text-[10px] font-black bg-emerald-50 text-emerald-700">Ready: ${escapeImportHtml(recordType.toUpperCase())}</span>` : '<span class="rounded-full px-2.5 py-1 text-[10px] font-black bg-amber-50 text-amber-700">Not matched / skipped</span>';
+                    sheetCards.push(`<div class="rounded-xl border border-slate-200 bg-white p-4 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2"><h4 class="text-sm font-black text-slate-900">${escapeImportHtml(sheetName)}</h4>${classification}</div><span class="rounded-full px-2.5 py-1 text-[10px] font-black ${dataRows.length?'bg-slate-100 text-slate-700':'bg-amber-50 text-amber-700'}">${dataRows.length.toLocaleString()} rows</span></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]"><div class="rounded-lg bg-slate-50 p-2"><div class="text-slate-500">Headers</div><div class="font-black text-slate-800">${headers.filter(Boolean).length}</div></div><div class="rounded-lg bg-slate-50 p-2"><div class="text-slate-500">Duplicates (key column)</div><div class="font-black ${duplicateCount?'text-amber-700':'text-emerald-700'}">${duplicateCount}</div></div><div class="rounded-lg bg-slate-50 p-2 col-span-2"><div class="text-slate-500">Date Range</div><div class="font-black text-slate-800">${dateRange}</div></div></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 divide-y sm:divide-y-0">${checkHtml}</div><div class="text-[10px] text-slate-500 break-words"><b>Header row:</b> ${headers.map(h=>escapeImportHtml(h)).filter(Boolean).join(' · ') || 'Not detected'}</div>${sampleHtml}</div>`);
                 }
-                if (kind === 'regional' && detectedProfileCount < 2) workbookWarnings.push('Daily JD/KPI and RMA Repair header groups were not both detected. Please check the workbook sheets and header names.');
-                if (kind === 'inbound' && detectedProfileCount < 2) workbookWarnings.push('Daily Inbound and Team Attendance header groups were not both detected. Please check the workbook sheets and header names.');
+                if (kind === 'regional' && detectedProfileCount < 2) workbookWarnings.push('Daily JD/KPI and RMA Repair header groups were not both detected. Only matched sheets will be staged.');
+                if (kind === 'inbound' && detectedProfileCount < 2) workbookWarnings.push('Daily Inbound and Team Attendance header groups were not both detected. Only matched sheets will be staged.');
                 if (kind === 'qc' && detectedProfileCount < 1) workbookWarnings.push('Expected QC headers were not detected. Please check the selected workbook.');
-                output.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><div class="flex flex-wrap items-center justify-between gap-2"><div><div class="text-sm font-black text-slate-900">${file.name}</div><div class="text-[11px] text-slate-500">${(file.size/1024).toFixed(1)} KB · ${workbook.SheetNames.length} sheet(s) · Local Preview</div></div><span class="rounded-full bg-blue-100 text-blue-800 px-3 py-1 text-[10px] font-black">PREVIEW ONLY</span></div></div>${workbookWarnings.map(w=>`<div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800">${w}</div>`).join('')}<div class="space-y-3">${sheetCards.join('')}</div>`;
+                pendingImportPayloads[sourceKey] = { sourceKey, fileName: file.name, kind, sheets: parsedSheets, totalRows, fileSize: file.size };
+                const status = document.getElementById('import-upload-status');
+                if (status) status.textContent = `${Object.keys(pendingImportPayloads).length} source file(s) ready · ${Object.values(pendingImportPayloads).reduce((sum, item) => sum + (item.totalRows || 0), 0).toLocaleString()} rows detected`;
+                updateImportUploadButton();
+                output.innerHTML = `<div class="rounded-xl border border-slate-200 bg-slate-50 p-4"><div class="flex flex-wrap items-center justify-between gap-2"><div><div class="text-sm font-black text-slate-900">${escapeImportHtml(file.name)}</div><div class="text-[11px] text-slate-500">${(file.size/1024).toFixed(1)} KB · ${workbook.SheetNames.length} sheet(s) · ${totalRows.toLocaleString()} matched rows · Local Preview</div></div><span class="rounded-full bg-blue-100 text-blue-800 px-3 py-1 text-[10px] font-black">VALIDATED PREVIEW</span></div></div>${workbookWarnings.map(w=>`<div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs font-bold text-amber-800">${escapeImportHtml(w)}</div>`).join('')}<div class="space-y-3">${sheetCards.join('')}</div>`;
             } catch (error) {
-                output.innerHTML = `<div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-700">Could not read this workbook: ${String(error && error.message || error)}</div>`;
+                delete pendingImportPayloads[sourceKey];
+                updateImportUploadButton();
+                output.innerHTML = `<div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-700">Could not read this workbook: ${escapeImportHtml(error && error.message || error)}</div>`;
+            }
+        }
+
+        async function importSelectedFilesToSupabase() {
+            const status = document.getElementById('import-upload-status');
+            if (importUploadInProgress) return;
+            if (String(dashboardActiveRole || '').toLowerCase() !== 'admin') {
+                if (status) status.textContent = 'Admin account ဖြင့် Login ဝင်ပြီးမှ Import လုပ်နိုင်ပါမယ်။';
+                return;
+            }
+            const payloads = Object.values(pendingImportPayloads).filter(payload => (payload.sheets || []).some(sheet => sheet.rows && sheet.rows.length));
+            if (!payloads.length) {
+                if (status) status.textContent = 'အရင်ဆုံး Excel File ကို Preview လုပ်ပါ။';
+                return;
+            }
+            if (!window.crypto || !window.crypto.randomUUID) {
+                if (status) status.textContent = 'Secure batch ID မဖန်တီးနိုင်ပါ။ Updated browser ဖြင့် ပြန်ဖွင့်ပါ။';
+                return;
+            }
+            importUploadInProgress = true;
+            updateImportUploadButton();
+            let completed = [];
+            try {
+                for (const payload of payloads) {
+                    const batchId = window.crypto.randomUUID();
+                    let insertedCount = 0;
+                    const manifestSheets = [];
+                    for (const sheet of payload.sheets) {
+                        if (!sheet.rows || !sheet.rows.length) continue;
+                        manifestSheets.push({ sheet_name: sheet.sheetName, record_type: sheet.recordType, row_count: sheet.rows.length });
+                        const records = sheet.rows.map((row, index) => ({
+                            batch_id: batchId,
+                            sheet_name: sheet.sheetName,
+                            record_type: sheet.recordType,
+                            row_number: sheet.headerRow + index + 1,
+                            headers: sheet.headers,
+                            row_data: sheet.headers.map((_, columnIndex) => row[columnIndex] ?? '')
+                        }));
+                        for (let offset = 0; offset < records.length; offset += 500) {
+                            const chunk = records.slice(offset, offset + 500);
+                            const { error } = await dashboardSupabase.from('dashboard_import_rows').insert(chunk);
+                            if (error) throw new Error(`${payload.sourceKey} / ${sheet.sheetName}: ${error.message}`);
+                            insertedCount += chunk.length;
+                            if (status) status.textContent = `Uploading ${payload.sourceKey}: ${insertedCount.toLocaleString()} / ${payload.totalRows.toLocaleString()} rows…`;
+                        }
+                    }
+                    // Publish a manifest only after every data chunk for this workbook succeeds.
+                    const manifest = {
+                        batch_id: batchId,
+                        sheet_name: '__manifest__',
+                        record_type: 'manifest',
+                        row_number: 0,
+                        headers: ['source_key', 'file_name', 'imported_at', 'total_rows', 'sheets'],
+                        row_data: [payload.sourceKey, payload.fileName, new Date().toISOString(), insertedCount, JSON.stringify(manifestSheets)]
+                    };
+                    const { error: manifestError } = await dashboardSupabase.from('dashboard_import_rows').insert(manifest);
+                    if (manifestError) throw new Error(`${payload.sourceKey} manifest: ${manifestError.message}`);
+                    completed.push({ sourceKey: payload.sourceKey, batchId, rowCount: insertedCount });
+                }
+                const total = completed.reduce((sum, item) => sum + item.rowCount, 0);
+                if (status) status.textContent = `Import အောင်မြင်ပါပြီ · ${completed.length} workbook(s) · ${total.toLocaleString()} rows · Database staging ထဲ သိမ်းပြီးပါပြီ။`;
+                const output = document.getElementById('import-preview-results');
+                if (output) output.insertAdjacentHTML('afterbegin', `<div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-black text-emerald-800">Database import successful: ${completed.map(item => `${escapeImportHtml(item.sourceKey)} ${item.rowCount.toLocaleString()} rows`).join(' · ')}</div>`);
+                // Clear the in-memory selection after successful upload to prevent accidental duplicate submission.
+                pendingImportPayloads = {};
+                document.querySelectorAll('#section-import input[type="file"]').forEach(input => { input.value = ''; });
+            } catch (error) {
+                console.error('Dashboard Excel import failed:', error);
+                if (status) status.textContent = `Import မအောင်မြင်ပါ: ${String(error && error.message || error)}. တစ်စိတ်တစ်ပိုင်းတင်ပြီးနိုင်သဖြင့် Batch ကို စစ်ဆေးပြီးမှ ထပ်တင်ပါ။`;
+            } finally {
+                importUploadInProgress = false;
+                updateImportUploadButton();
             }
         }
 
