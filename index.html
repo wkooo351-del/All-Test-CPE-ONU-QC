@@ -1288,7 +1288,7 @@
             );
 
             const [supabaseYgnDec, supabaseMdyDec] = await Promise.all([
-                fetchSupabaseImportRows('7302f789-5b87-4964-bdd1-95d647b344c8', '26-Dec', 'kpi'),
+                fetchLatestSupabaseImportRows('YGN_2026', '26-Dec', 'kpi'),
                 fetchSupabaseImportRows('5111070c-faff-49b0-8c3f-02c1a5132c34', '26-Dec', 'kpi')
             ]);
             if (supabaseYgnDec.length) {
@@ -1303,7 +1303,8 @@
             jdKpiRawRowsBySource["YGN-2026"] = ygnRows || [];
             jdKpiRawRowsBySource["MDY-2026"] = mdyRows || [];
 
-            let attRows = await fetchFlexibleSheet(INBOUND_SHEET_ID, ["Team KPI and Attendance", "Team KPI and Attendence", "Attendance"]);
+            let attRows = await fetchLatestSupabaseImportRows('DAILY_INBOUND_2026', 'Team KPI and Attendance', 'attendance');
+            if (!attRows.length) attRows = await fetchFlexibleSheet(INBOUND_SHEET_ID, ["Team KPI and Attendance", "Team KPI and Attendence", "Attendance"]);
             teamAttendanceRawRows = attRows || [];
 
             updateJdKpiSourceButtonsUI();
@@ -3542,7 +3543,8 @@
         }
 
         async function loadAndRenderRmaRepairTab() {
-            let rows = await fetchFlexibleSheet(STAFF_SHEET_ID, ["RMA Repair", "RMA_Repair", "Repair"]);
+            let rows = await fetchLatestSupabaseImportRows('YGN_2026', 'RMA Repair', 'rma');
+            if (!rows.length) rows = await fetchFlexibleSheet(STAFF_SHEET_ID, ["RMA Repair", "RMA_Repair", "Repair"]);
             rmaRepairRawRows = rows || [];
             renderRmaRepairView();
         }
@@ -3596,7 +3598,7 @@
             let novInboundRows = await fetchFlexibleSheet(INBOUND_SHEET_ID, ["Nov'26", "Nov 26", "Nov", "Sheet1"]);
             inboundLiveDataByMonth["Nov'26"] = buildInboundMonthData(novInboundRows);
 
-            let decInboundRows = await fetchSupabaseImportRows('3767a3c3-f209-420e-a710-864959cadf15', '26-Dec', 'inbound');
+            let decInboundRows = await fetchLatestSupabaseImportRows('DAILY_INBOUND_2026', '26-Dec', 'inbound');
             if (!decInboundRows.length) {
                 console.warn('Supabase December Inbound data unavailable; using Google Sheets fallback.');
                 decInboundRows = await fetchMonthSheet(INBOUND_SHEET_ID, ["Dec'26", "Dec 26", "December 26", "December", "Dec"]);
@@ -3613,9 +3615,12 @@
             await renderQcTestView();
             await loadAndRenderRmaRepairTab();
 
-            onuData.firstTest = await fetchNamedSheetOnly(ONU_SS_ID, ["First Test", "First"]);
-            onuData.secondTest = await fetchNamedSheetOnly(ONU_SS_ID, ["Second Test", "Second"]);
-            onuData.exchangeTest = await fetchNamedSheetOnly(ONU_SS_ID, ["Exchange", "Exchange Devices"]);
+            onuData.firstTest = await fetchLatestSupabaseImportRows('GRANFANA_QC_2026', 'First Test', 'qc');
+            if (!onuData.firstTest.length) onuData.firstTest = await fetchNamedSheetOnly(ONU_SS_ID, ["First Test", "First"]);
+            onuData.secondTest = await fetchLatestSupabaseImportRows('GRANFANA_QC_2026', 'Second Test', 'qc');
+            if (!onuData.secondTest.length) onuData.secondTest = await fetchNamedSheetOnly(ONU_SS_ID, ["Second Test", "Second"]);
+            onuData.exchangeTest = await fetchLatestSupabaseImportRows('GRANFANA_QC_2026', 'Exchange', 'qc');
+            if (!onuData.exchangeTest.length) onuData.exchangeTest = await fetchNamedSheetOnly(ONU_SS_ID, ["Exchange", "Exchange Devices"]);
 
             if (updatedEl) updatedEl.innerText = 'Synced: ' + new Date().toLocaleTimeString();
             updateOnuDashboard();
@@ -5100,6 +5105,23 @@
                 flowType: 'pkce'
             }
         });
+
+        // Resolve the newest uploaded batch for a source instead of relying on stale IDs.
+        async function fetchLatestSupabaseImportRows(sourceKey, sheetName, recordType) {
+            const { data, error } = await dashboardSupabase
+                .from('dashboard_import_batches')
+                .select('id, created_at')
+                .eq('source_key', sourceKey)
+                .order('created_at', { ascending: false })
+                .limit(1);
+            if (error) {
+                console.error('Supabase batch lookup failed:', sourceKey, error.message);
+                return [];
+            }
+            const latestBatch = Array.isArray(data) && data.length ? data[0] : null;
+            if (!latestBatch || !latestBatch.id) return [];
+            return fetchSupabaseImportRows(latestBatch.id, sheetName, recordType);
+        }
 
         // Read staged import rows in pages (Supabase defaults to a limited result set).
         // Convert the parallel headers/row_data arrays into the dashboard's existing row shape.
