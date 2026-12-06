@@ -17,6 +17,34 @@
             scrollbar-width: none;
         }
 
+
+        /* Executive-style Staff KPI presentation */
+        #section-staff-kpi { color:#0f172a; }
+        #section-staff-kpi .staff-kpi-panel {
+            background:linear-gradient(145deg,#ffffff 0%,#f8fafc 100%);
+            border:1px solid #dbe4ef; border-radius:18px;
+            box-shadow:0 8px 24px rgba(15,23,42,.055);
+        }
+        #section-staff-kpi h2 { letter-spacing:-.025em; }
+        #section-staff-kpi h3 { letter-spacing:-.015em; }
+        #section-staff-kpi table { border-collapse:separate; border-spacing:0; overflow:hidden; }
+        #section-staff-kpi table th { background:#14243a; color:#f8fafc; font-size:11px; letter-spacing:.045em; text-transform:uppercase; white-space:nowrap; }
+        #section-staff-kpi table td { border-bottom:1px solid #e2e8f0; background:#fff; }
+        #section-staff-kpi table tbody tr:nth-child(even) td { background:#f8fafc; }
+        #section-staff-kpi table tbody tr:hover td { background:#eff6ff; }
+        #section-staff-kpi table tr:last-child td { border-bottom:0; }
+        #section-staff-kpi .staff-kpi-metric { position:relative; overflow:hidden; min-height:98px; border-radius:16px; padding:15px; border:1px solid #dbe4ef; background:#fff; box-shadow:0 5px 16px rgba(15,23,42,.045); }
+        #section-staff-kpi .staff-kpi-metric:after { content:''; position:absolute; right:-22px; top:-28px; width:86px; height:86px; border-radius:50%; background:rgba(148,163,184,.10); }
+        #section-staff-kpi .staff-kpi-metric p { position:relative; z-index:1; }
+        #section-staff-kpi .staff-kpi-metric .metric-value { font-size:26px; line-height:1.15; font-weight:900; letter-spacing:-.03em; }
+        #section-staff-kpi .staff-kpi-filter { border:1px solid #cbd5e1; border-radius:10px; background:#fff; font-weight:800; color:#0f172a; }
+        #section-staff-kpi .staff-kpi-section-label { display:flex; align-items:center; gap:9px; }
+        #section-staff-kpi .staff-kpi-section-label:before { content:''; width:4px; height:19px; border-radius:9px; background:#2563eb; display:inline-block; }
+        #section-staff-kpi .staff-kpi-table-wrap { border:1px solid #cbd5e1; border-radius:14px; overflow:auto; }
+        #section-staff-kpi .staff-kpi-rank { display:inline-flex; align-items:center; justify-content:center; min-width:28px; height:28px; border-radius:9px; background:#eaf1fb; color:#1e3a8a; font-weight:900; }
+        #section-staff-kpi input[type=date], #section-staff-kpi select { font-weight:800; }
+        @media (max-width:640px) { #section-staff-kpi .staff-kpi-metric .metric-value {font-size:22px;} }
+
         /* Stronger typography and clear table grid for the added RMA charts and Staff KPI view */
         #section-staff-kpi h2, #section-staff-kpi h3,
         #section-rma #rma-breakdown-container h3 {
@@ -182,7 +210,7 @@
 
         <!-- SECTION: Staff KPI Review Dashboard -->
         <div id="section-staff-kpi" class="dashboard-section hidden space-y-6">
-            <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-300 shadow-sm space-y-4">
+            <div class="staff-kpi-panel p-4 sm:p-5 space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div><h2 class="text-lg font-black text-slate-900">Staff Performance Review</h2><p class="text-xs font-semibold text-slate-600 mt-1">Uses the same Final KPI calculation as 1 HC Daily JD &amp; KPI.</p></div>
                     <div class="flex flex-wrap items-center gap-2">
@@ -192,28 +220,28 @@
                         <label class="text-xs font-black text-slate-700">To <input type="date" id="staff-kpi-to" onchange="renderStaffKpiView()" class="ml-1 px-2 py-2 text-xs font-bold rounded-lg border border-slate-300"></label>
                     </div>
                 </div>
-                <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-                    <div class="rounded-xl border border-blue-200 bg-blue-50 p-3"><p class="text-[11px] font-black uppercase text-blue-800">Total Staff</p><p id="staff-kpi-total-staff" class="text-2xl font-black text-blue-950 mt-1">0</p></div>
-                    <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-3"><p class="text-[11px] font-black uppercase text-emerald-800">Meet KPI</p><p id="staff-kpi-meet" class="text-2xl font-black text-emerald-950 mt-1">0</p></div>
-                    <div class="rounded-xl border border-rose-200 bg-rose-50 p-3"><p class="text-[11px] font-black uppercase text-rose-800">Below KPI</p><p id="staff-kpi-below" class="text-2xl font-black text-rose-950 mt-1">0</p></div>
-                    <div class="rounded-xl border border-violet-200 bg-violet-50 p-3"><p class="text-[11px] font-black uppercase text-violet-800">Average Daily KPI</p><p id="staff-kpi-average" class="text-2xl font-black text-violet-950 mt-1">0</p></div>
+                <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                    <div class="staff-kpi-metric"><p class="text-[11px] font-black uppercase text-blue-800">Total Staff</p><p id="staff-kpi-total-staff" class="metric-value text-blue-950 mt-2">0</p></div>
+                    <div class="staff-kpi-metric"><p class="text-[11px] font-black uppercase text-emerald-800">Meet KPI</p><p id="staff-kpi-meet" class="metric-value text-emerald-700 mt-2">0</p></div>
+                    <div class="staff-kpi-metric"><p class="text-[11px] font-black uppercase text-rose-800">Below KPI</p><p id="staff-kpi-below" class="metric-value text-rose-700 mt-2">0</p></div>
+                    <div class="staff-kpi-metric"><p class="text-[11px] font-black uppercase text-violet-800">Average Daily KPI</p><p id="staff-kpi-average" class="metric-value text-violet-700 mt-2">0</p></div>
                 </div>
             </div>
             <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                <div class="bg-white p-4 rounded-2xl border border-slate-300 shadow-sm"><h3 class="text-sm font-black text-slate-900 mb-3">KPI Point Trend</h3><div class="h-72"><canvas id="staff-kpi-trend-chart"></canvas></div></div>
-                <div class="bg-white p-4 rounded-2xl border border-slate-300 shadow-sm"><h3 class="text-sm font-black text-slate-900 mb-3">Staff Performance Ranking <span class="text-[10px] font-bold text-slate-500">(Total KPI)</span></h3><div class="h-72"><canvas id="staff-kpi-ranking-chart"></canvas></div></div>
+                <div class="staff-kpi-panel p-4"><h3 class="staff-kpi-section-label text-sm font-black text-slate-900 mb-3">KPI Point Trend</h3><div class="h-72"><canvas id="staff-kpi-trend-chart"></canvas></div></div>
+                <div class="staff-kpi-panel p-4"><h3 class="staff-kpi-section-label text-sm font-black text-slate-900 mb-3">Staff Performance Ranking <span class="text-[10px] font-bold text-slate-500">(Total KPI)</span></h3><div class="h-72"><canvas id="staff-kpi-ranking-chart"></canvas></div></div>
             </div>
-            <div class="bg-white p-4 rounded-2xl border border-slate-300 shadow-sm space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-sm font-black text-slate-900">Staff Performance Ranking Details</h3><span class="text-[11px] font-bold text-slate-600">Rank is based on total Final KPI in selected period.</span></div>
-                <div class="overflow-x-auto rounded-xl border border-slate-400"><table class="w-full text-xs text-left"><thead class="bg-slate-800 text-white"><tr><th class="p-3">Rank</th><th class="p-3">Staff</th><th class="p-3 text-right">Active Days</th><th class="p-3 text-right">JD Entries</th><th class="p-3 text-right">Total Units</th><th class="p-3 text-right">Total KPI</th><th class="p-3 text-right">Avg Daily KPI</th><th class="p-3 text-right">Achievement</th><th class="p-3 text-center">Status</th></tr></thead><tbody id="staff-kpi-table-body"><tr><td colspan="9" class="p-6 text-center text-slate-500">Waiting for KPI data...</td></tr></tbody></table></div>
+            <div class="staff-kpi-panel p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="staff-kpi-section-label text-sm font-black text-slate-900">Staff Performance Ranking Details</h3><span class="text-[11px] font-bold text-slate-600">Rank is based on total Final KPI in selected period.</span></div>
+                <div class="staff-kpi-table-wrap"><table class="w-full text-xs text-left"><thead class="bg-slate-800 text-white"><tr><th class="p-3">Rank</th><th class="p-3">Staff</th><th class="p-3 text-right">Active Days</th><th class="p-3 text-right">JD Entries</th><th class="p-3 text-right">Total Units</th><th class="p-3 text-right">Total KPI</th><th class="p-3 text-right">Avg Daily KPI</th><th class="p-3 text-right">Achievement</th><th class="p-3 text-center">Status</th></tr></thead><tbody id="staff-kpi-table-body"><tr><td colspan="9" class="p-6 text-center text-slate-500">Waiting for KPI data...</td></tr></tbody></table></div>
             </div>
-            <div class="bg-white p-4 rounded-2xl border border-slate-300 shadow-sm space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-sm font-black text-slate-900">Monthly Performance Comparison</h3><span class="text-[11px] font-bold text-slate-600">Total Final KPI by staff and month</span></div>
-                <div class="overflow-x-auto rounded-xl border border-slate-400"><table class="w-full text-xs text-left"><thead id="staff-kpi-monthly-head" class="bg-slate-800 text-white"></thead><tbody id="staff-kpi-monthly-body"></tbody></table></div>
+            <div class="staff-kpi-panel p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2"><h3 class="staff-kpi-section-label text-sm font-black text-slate-900">Monthly Performance Comparison</h3><span class="text-[11px] font-bold text-slate-600">Total Final KPI by staff and month</span></div>
+                <div class="staff-kpi-table-wrap"><table class="w-full text-xs text-left"><thead id="staff-kpi-monthly-head" class="bg-slate-800 text-white"></thead><tbody id="staff-kpi-monthly-body"></tbody></table></div>
             </div>
-            <div class="bg-white p-4 rounded-2xl border border-slate-300 shadow-sm space-y-3">
-                <div class="flex flex-wrap items-center gap-3"><h3 class="text-sm font-black text-slate-900">Individual Performance Review</h3><select id="staff-kpi-person" onchange="renderStaffKpiIndividual()" class="px-3 py-2 text-xs font-bold rounded-lg border border-slate-300 bg-white"><option value="">Select Staff</option></select><span class="text-[11px] font-bold text-slate-600">Daily KPI changes and recorded leave status</span></div>
-                <div class="overflow-x-auto rounded-xl border border-slate-400"><table class="w-full text-xs text-left"><thead class="bg-slate-800 text-white"><tr><th class="p-3">Date</th><th class="p-3 text-right">Final KPI</th><th class="p-3 text-right">Change vs Previous Workday</th><th class="p-3 text-center">Attendance</th></tr></thead><tbody id="staff-kpi-individual-body"><tr><td colspan="4" class="p-6 text-center text-slate-500">Select a staff member to view details.</td></tr></tbody></table></div>
+            <div class="staff-kpi-panel p-4 space-y-3">
+                <div class="flex flex-wrap items-center gap-3"><h3 class="staff-kpi-section-label text-sm font-black text-slate-900">Individual Performance Review</h3><select id="staff-kpi-person" onchange="renderStaffKpiIndividual()" class="px-3 py-2 text-xs font-bold rounded-lg border border-slate-300 bg-white"><option value="">Select Staff</option></select><span class="text-[11px] font-bold text-slate-600">Daily KPI changes and recorded leave status</span></div>
+                <div class="staff-kpi-table-wrap"><table class="w-full text-xs text-left"><thead class="bg-slate-800 text-white"><tr><th class="p-3">Date</th><th class="p-3 text-right">Final KPI</th><th class="p-3 text-right">Change vs Previous Workday</th><th class="p-3 text-center">Attendance</th></tr></thead><tbody id="staff-kpi-individual-body"><tr><td colspan="4" class="p-6 text-center text-slate-500">Select a staff member to view details.</td></tr></tbody></table></div>
             </div>
         </div>
 
@@ -1357,6 +1385,12 @@
                 let taskLabel = "";
                 let multiplier = 0;
                 let units = 0;
+                // JD Entries are counted separately from KPI points. Compound Run JD
+                // labels count as the number of included JD activities.
+                let jdEntries = 1;
+                if (normE.includes('run') && normE.includes('cleaning') && normE.includes('default')) jdEntries = 4;
+                else if (normE.includes('run') && normE.includes('cleaning')) jdEntries = 2;
+                else if (normE === 'run') jdEntries = 1;
 
                 if (normE === 'run' || normE === 'default') {
                     if (!hasValidMac) return;
@@ -1382,6 +1416,7 @@
                     regionRaw: String(getVal(row, ['Region', 'Regional', 'Area', 'Hub'], 11) || '').trim().toUpperCase(),
                     task: taskLabel,
                     multiplier: multiplier,
+                    jdEntries: jdEntries,
                     units: units,
                     kpiPoints: units * multiplier
                 });
@@ -3436,7 +3471,7 @@
             dateRows.forEach(item => {
                 if (!staffMap[item.employee]) staffMap[item.employee] = { name:item.employee, totalKpi:0, totalUnits:0, jdEntries:0, dates:new Set(), daily:{} };
                 const st = staffMap[item.employee];
-                st.jdEntries += 1; st.totalKpi += item.kpiPoints; st.totalUnits += item.units; st.dates.add(item.date);
+                st.jdEntries += (item.jdEntries || 1); st.totalKpi += item.kpiPoints; st.totalUnits += item.units; st.dates.add(item.date);
                 st.daily[item.date] = (st.daily[item.date] || 0) + item.kpiPoints;
             });
             const summaries = Object.values(staffMap).map(st => {
@@ -3454,18 +3489,18 @@
             document.getElementById('staff-kpi-below').textContent = summaries.length-meet;
             document.getElementById('staff-kpi-average').textContent = formatKpiScore(avg);
             const tbody = document.getElementById('staff-kpi-table-body');
-            tbody.innerHTML = summaries.length ? summaries.map((st,i)=>`<tr class="hover:bg-blue-50"><td class="p-3 font-black">${i+1}</td><td class="p-3 font-black">${st.name}</td><td class="p-3 text-right font-bold">${st.activeDays}</td><td class="p-3 text-right font-bold">${st.jdEntries}</td><td class="p-3 text-right font-bold">${formatUnitScore(st.totalUnits)}</td><td class="p-3 text-right font-black">${formatKpiScore(st.totalKpi)}</td><td class="p-3 text-right font-black">${formatKpiScore(st.score)}</td><td class="p-3 text-right font-bold">${st.achievement.toFixed(1)}%</td><td class="p-3 text-center"><span class="px-2 py-1 rounded-full text-[10px] font-black ${st.meet?'bg-emerald-100 text-emerald-800':'bg-rose-100 text-rose-800'}">${st.meet?'MEET':'BELOW'}</span></td></tr>`).join('') : `<tr><td colspan="9" class="p-6 text-center font-bold text-slate-500">No staff KPI data for selected filters.</td></tr>`;
+            tbody.innerHTML = summaries.length ? summaries.map((st,i)=>`<tr class="hover:bg-blue-50"><td class="p-3"><span class="staff-kpi-rank">${i+1}</span></td><td class="p-3 font-black">${st.name}</td><td class="p-3 text-right font-bold">${st.activeDays}</td><td class="p-3 text-right font-bold">${st.jdEntries}</td><td class="p-3 text-right font-bold">${formatUnitScore(st.totalUnits)}</td><td class="p-3 text-right font-black">${formatKpiScore(st.totalKpi)}</td><td class="p-3 text-right font-black">${formatKpiScore(st.score)}</td><td class="p-3 text-right font-bold">${st.achievement.toFixed(1)}%</td><td class="p-3 text-center"><span class="px-2 py-1 rounded-full text-[10px] font-black ${st.meet?'bg-emerald-100 text-emerald-800':'bg-rose-100 text-rose-800'}">${st.meet?'MEET':'BELOW'}</span></td></tr>`).join('') : `<tr><td colspan="9" class="p-6 text-center font-bold text-slate-500">No staff KPI data for selected filters.</td></tr>`;
 
             const trendMap = {};
             dateRows.forEach(item => { if (!trendMap[item.date]) trendMap[item.date]=0; trendMap[item.date]+=item.kpiPoints; });
             const trendKeys = Object.keys(trendMap).sort(compareJdKpiDates);
             const trendCanvas = document.getElementById('staff-kpi-trend-chart');
             if (staffKpiTrendChartInstance) staffKpiTrendChartInstance.destroy();
-            if (trendCanvas && typeof Chart !== 'undefined') staffKpiTrendChartInstance = new Chart(trendCanvas, {type:'bar',data:{labels:trendKeys,datasets:[{label:'Total Final KPI',data:trendKeys.map(k=>trendMap[k]),backgroundColor:'#2563eb',borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom'}},scales:{y:{beginAtZero:true}}}});
+            if (trendCanvas && typeof Chart !== 'undefined') staffKpiTrendChartInstance = new Chart(trendCanvas, {type:'bar',data:{labels:trendKeys,datasets:[{label:'Total Final KPI',data:trendKeys.map(k=>trendMap[k]),backgroundColor:'rgba(37,99,235,.82)',hoverBackgroundColor:'#1d4ed8',borderRadius:7,borderSkipped:false,maxBarThickness:34}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{backgroundColor:'#0f172a',padding:12,titleFont:{weight:'bold'},bodyFont:{weight:'bold'},displayColors:false}},scales:{x:{grid:{display:false},ticks:{font:{weight:'bold'},maxRotation:0,autoSkip:true}},y:{beginAtZero:true,grid:{color:'rgba(148,163,184,.20)'},ticks:{font:{weight:'bold'}}}}}});
 
             const rankCanvas = document.getElementById('staff-kpi-ranking-chart');
             if (staffKpiRankingChartInstance) staffKpiRankingChartInstance.destroy();
-            if (rankCanvas && typeof Chart !== 'undefined') staffKpiRankingChartInstance = new Chart(rankCanvas, {type:'bar',data:{labels:summaries.map(x=>x.name),datasets:[{label:'Total Final KPI',data:summaries.map(x=>x.totalKpi),backgroundColor:'#0f766e',borderRadius:4}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{beginAtZero:true}}}});
+            if (rankCanvas && typeof Chart !== 'undefined') staffKpiRankingChartInstance = new Chart(rankCanvas, {type:'bar',data:{labels:summaries.map(x=>x.name),datasets:[{label:'Total Final KPI',data:summaries.map(x=>x.totalKpi),backgroundColor:summaries.map((x,i)=>i===0?'#d4a017':i===1?'#64748b':i===2?'#b77945':'rgba(15,118,110,.78)'),hoverBackgroundColor:'#0f766e',borderRadius:7,borderSkipped:false,maxBarThickness:24}]},options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{backgroundColor:'#0f172a',padding:12,titleFont:{weight:'bold'},bodyFont:{weight:'bold'},displayColors:false}},scales:{y:{grid:{display:false},ticks:{font:{weight:'bold'}}},x:{beginAtZero:true,grid:{color:'rgba(148,163,184,.20)'},ticks:{font:{weight:'bold'}}}}}});
 
             // Monthly comparison is built from the same canonical KPI rows and the same region filter.
             const allStaffNames = Array.from(new Set(regionRows.map(x=>x.employee))).sort();
