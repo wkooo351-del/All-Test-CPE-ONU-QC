@@ -20,6 +20,26 @@
 
         /* Executive-style Staff KPI presentation */
         #section-staff-kpi { color:#0f172a; }
+        /* Keep the Staff Performance Review heading, filters and KPI cards visible while scrolling. */
+        #section-staff-kpi > .staff-kpi-panel:first-child {
+            position: sticky;
+            top: 58px;
+            z-index: 40;
+            background: rgba(255,255,255,.97);
+            backdrop-filter: blur(8px);
+        }
+        /* Strong, consistent typography throughout the Import Files panel. */
+        #section-import { font-weight: 700; }
+        #section-import h2,
+        #section-import label,
+        #section-import label span,
+        #section-import button,
+        #section-import p,
+        #section-import #import-upload-status,
+        #section-import #import-role-label {
+            font-weight: 800 !important;
+        }
+        #section-import input[type="file"] { font-weight: 700; }
         #section-staff-kpi .staff-kpi-panel {
             background:linear-gradient(145deg,#ffffff 0%,#f8fafc 100%);
             border:1px solid #dbe4ef; border-radius:18px;
@@ -220,7 +240,7 @@
                         <label class="text-xs font-black text-slate-700">To <input type="date" id="staff-kpi-to" onchange="renderStaffKpiView()" class="ml-1 px-2 py-2 text-xs font-bold rounded-lg border border-slate-300"></label>
                     </div>
                 </div>
-                <div id="staff-kpi-frozen-cards" class="sticky top-14 z-30 bg-white/95 backdrop-blur-md rounded-2xl p-2 shadow-md border border-slate-200">
+                <div id="staff-kpi-frozen-cards" class="bg-white/95 rounded-2xl p-2 shadow-md border border-slate-200">
                     <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">
                     <div class="staff-kpi-metric"><p class="text-[11px] font-black uppercase text-blue-800">Total Staff</p><p id="staff-kpi-total-staff" class="metric-value text-blue-950 mt-2">0</p></div>
                     <div class="staff-kpi-metric"><p class="text-[11px] font-black uppercase text-emerald-800">Meet KPI</p><p id="staff-kpi-meet" class="metric-value text-emerald-700 mt-2">0</p></div>
