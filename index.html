@@ -220,11 +220,13 @@
                         <label class="text-xs font-black text-slate-700">To <input type="date" id="staff-kpi-to" onchange="renderStaffKpiView()" class="ml-1 px-2 py-2 text-xs font-bold rounded-lg border border-slate-300"></label>
                     </div>
                 </div>
-                <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">
+                <div id="staff-kpi-frozen-cards" class="sticky top-14 z-30 bg-white/95 backdrop-blur-md rounded-2xl p-2 shadow-md border border-slate-200">
+                    <div class="grid grid-cols-2 xl:grid-cols-4 gap-3">
                     <div class="staff-kpi-metric"><p class="text-[11px] font-black uppercase text-blue-800">Total Staff</p><p id="staff-kpi-total-staff" class="metric-value text-blue-950 mt-2">0</p></div>
                     <div class="staff-kpi-metric"><p class="text-[11px] font-black uppercase text-emerald-800">Meet KPI</p><p id="staff-kpi-meet" class="metric-value text-emerald-700 mt-2">0</p></div>
                     <div class="staff-kpi-metric"><p class="text-[11px] font-black uppercase text-rose-800">Below KPI</p><p id="staff-kpi-below" class="metric-value text-rose-700 mt-2">0</p></div>
                     <div class="staff-kpi-metric"><p class="text-[11px] font-black uppercase text-violet-800">Average Daily KPI</p><p id="staff-kpi-average" class="metric-value text-violet-700 mt-2">0</p></div>
+                    </div>
                 </div>
             </div>
             <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
@@ -1753,13 +1755,13 @@
                     ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">MEET</span>`
                     : `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800">NO MEET</span>`;
 
-                let primaryScore = isSingleDayFilter
-                    ? formatKpiScore(emp.totalKpi)
-                    : formatKpiScore(emp.scoreForStatus);
+                // Display the sum across all selected dates. The average daily KPI
+                // remains the basis for Meet/No Meet when multiple dates are selected.
+                let primaryScore = formatKpiScore(emp.totalKpi);
 
                 let subScoreText = isSingleDayFilter
                     ? `Units: ${formatUnitScore(emp.totalUnits)}`
-                    : `${formatKpiScore(emp.totalKpi)} • ${emp.activeDays}d • U:${formatUnitScore(emp.totalUnits)}`;
+                    : `Selected dates total • ${emp.activeDays} active day(s) • Avg/day: ${formatKpiScore(emp.scoreForStatus)} • Units: ${formatUnitScore(emp.totalUnits)}`;
 
                 let safeEmp = escapeJsSingleQuote(emp.name);
 
@@ -1795,7 +1797,7 @@
                         return `<td class="px-1.5 py-2 border border-slate-200 text-center ${uRound > 0 ? 'font-black text-blue-900 bg-blue-50/20' : 'text-slate-400 font-normal'}">${uRound > 0 ? uRound.toLocaleString() : '-'}</td>`;
                     }).join('');
 
-                    let kpiValue = isSingleDayFilter ? emp.totalKpi : emp.scoreForStatus;
+                    let kpiValue = emp.totalKpi;
                     let rowMeet = emp.isMeet;
                     let badge = rowMeet
                         ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] whitespace-nowrap font-black bg-emerald-100 text-emerald-800">MEET KPI</span>`
